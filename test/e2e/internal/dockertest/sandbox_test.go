@@ -3,7 +3,7 @@ package dockertest_test
 import (
 	"testing"
 
-	"github.com/rinsyan0518/ten/internal/testutil/dockertest"
+	"github.com/rinsyan0518/ten/test/e2e/internal/dockertest"
 )
 
 func TestSandbox_WriteAndReadFile(t *testing.T) {

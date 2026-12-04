@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rinsyan0518/ten/internal/testutil/tencli"
+	"github.com/rinsyan0518/ten/test/e2e/internal/tencli"
 )
 
 func TestDestroy_SkipsTargetUserReplacedWithTheirOwnFile(t *testing.T) {

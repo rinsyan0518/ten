@@ -8,5 +8,5 @@
 
 ## Checklist
 
-- [ ] `make ci` passes locally <!-- build, fmt-check, lint, vulncheck, test — see Makefile -->
+- [ ] `make ci` passes locally <!-- build, fmt-check, lint, vulncheck, test, e2e — see Makefile -->
 

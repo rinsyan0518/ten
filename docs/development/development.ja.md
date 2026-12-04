@@ -2,16 +2,19 @@
 
 [English](development.md) | 日本語
 
-一部のテスト（`cmd/ten`）はビルド済みの `ten` バイナリを実際のファイルシステムに書き込みながらエンドツーエンドで動かし、hookコマンドも実行するため、ローカル環境を汚さないようDockerサンドボックス内でのみ実行されます。実行にはDockerが必要です。
+E2Eテスト（`test/e2e`）はビルド済みの `ten` バイナリを実際のファイルシステムに書き込みながらエンドツーエンドで動かし、hookコマンドも実行するため、ローカル環境を汚さないよう（testcontainers経由の）Dockerサンドボックス内でのみ実行されます。実行にはDockerが必要です。
+
+E2Eテストは独立したGoモジュール（`test/e2e/go.mod`）になっているため、testcontainersとその依存はルートの `go.mod` に含まれません。ルートでの `go test ./...` はユニットテストのみを実行します。E2Eテストは `make e2e` で実行してください。`make lint`・`make fmt`・`make fmt-check`・`make vulncheck` は両方のモジュールを対象にします。
 
 ```bash
 make build      # go build -o bin/ten ./cmd/ten
-make test       # go test -p 1 ./...
+make test       # go test ./... (unit tests)
+make e2e        # go test -p 1 ./... in test/e2e (needs Docker)
 make lint       # golangci-lint run
 make fmt        # golangci-lint fmt (rewrites files)
 make fmt-check  # golangci-lint fmt --diff (fails if formatting is needed)
 make vulncheck  # govulncheck ./...
-make ci         # build + fmt-check + lint + vulncheck + test
+make ci         # build + fmt-check + lint + vulncheck + test + e2e
 ```
 
 ## Nix

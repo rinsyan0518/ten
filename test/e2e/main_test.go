@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/rinsyan0518/ten/internal/testutil/dockertest"
+	"github.com/rinsyan0518/ten/test/e2e/internal/dockertest"
 )
 
 func TestMain(m *testing.M) {
