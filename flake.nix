@@ -42,7 +42,8 @@
       packages = forAllSystems (
         pkgs:
         let
-          # Keep in sync with the go directive in go.mod / .go-version.
+          # Keep in sync with the go directive in go.mod, e2e/go.mod,
+          # tools/go.mod and .go-version.
           go = pkgs.go_1_27;
           buildGoModule = pkgs.buildGoModule.override { inherit go; };
         in
@@ -64,7 +65,7 @@
 
             # Update whenever go.mod/go.sum change: set to pkgs.lib.fakeHash,
             # run `nix build`, and copy the "got:" hash from the error.
-            vendorHash = "sha256-kfyRHhI1fd6grNZcefZ1slibIC50zvHT1PkTAhy/TC4=";
+            vendorHash = "sha256-f7cmgTwgkon4SbuR7RsKIALDH0l/5L0CFa4jF6xrGTM=";
 
             subPackages = [ "cmd/ten" ];
 
@@ -76,9 +77,10 @@
               "-X main.buildVersion=${tenVersion}"
             ];
 
-            # Tests drive the real filesystem and need Docker (testcontainers);
-            # on macOS the Nix build sandbox is off by default, so they could
-            # touch the builder's real $HOME. CI runs them instead.
+            # Unit tests write to the real filesystem, and on macOS the Nix
+            # build sandbox is off by default, so they could touch the
+            # builder's real $HOME. CI runs them instead. (The e2e tests are
+            # a separate module under e2e/, outside src, and need Docker.)
             doCheck = false;
 
             meta = {

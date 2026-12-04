@@ -7,4 +7,4 @@ If you've found a security vulnerability, see [SECURITY.md](SECURITY.md) instead
 ## For collaborators
 
 - Pull requests are open to any kind of change (fixes, features, docs, chores, etc.) — no prior issue discussion required.
-- `make ci` (build, format check, lint, vulncheck, test) must pass before requesting review.
+- `make ci` (build, format check, lint, vulncheck, test, e2e) must pass before requesting review.

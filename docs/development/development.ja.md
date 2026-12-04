@@ -2,16 +2,19 @@
 
 [English](development.md) | 日本語
 
-一部のテスト（`cmd/ten`）はビルド済みの `ten` バイナリを実際のファイルシステムに書き込みながらエンドツーエンドで動かし、hookコマンドも実行するため、ローカル環境を汚さないようDockerサンドボックス内でのみ実行されます。実行にはDockerが必要です。
+E2Eテスト（`e2e/`）はビルド済みの `ten` バイナリを実際のファイルシステムに書き込みながらエンドツーエンドで動かし、hookコマンドも実行するため、ローカル環境を汚さないよう（testcontainers経由の）Dockerサンドボックス内でのみ実行されます。実行にはDockerが必要です。
+
+E2Eテストは独立したGoモジュール（`e2e/go.mod`）になっているため、testcontainersとその依存はルートの `go.mod` に含まれません。ルートでの `go test ./...` はユニットテストのみを実行します。E2Eテストは `make e2e` で実行してください。`make lint`・`make fmt`・`make fmt-check`・`make vulncheck` は両方のモジュールを対象にします。
 
 ```bash
 make build      # go build -o bin/ten ./cmd/ten
-make test       # go test -p 1 ./...
+make test       # go test ./... (unit tests)
+make e2e        # go test -p 1 ./... in e2e/ (needs Docker)
 make lint       # golangci-lint run
 make fmt        # golangci-lint fmt (rewrites files)
 make fmt-check  # golangci-lint fmt --diff (fails if formatting is needed)
 make vulncheck  # govulncheck ./...
-make ci         # build + fmt-check + lint + vulncheck + test
+make ci         # build + fmt-check + lint + vulncheck + test + e2e
 ```
 
 ## Nix
@@ -23,4 +26,4 @@ make ci         # build + fmt-check + lint + vulncheck + test
 依存やツールチェーンを変更するときはflakeも合わせて更新してください:
 
 - **`go.mod` / `go.sum` を変更した** — `flake.nix` の `vendorHash` が古くなり、`nix build` がhash mismatchで失敗します。エラーの `got:` に出たハッシュで `vendorHash` を置き換えてください（先に `pkgs.lib.fakeHash` にしておくとハッシュを得られます）。
-- **Goのバージョンを上げた**（`go.mod`、`.go-version`）— 同じ変更で `nix flake update` を実行し、`go_1_27`（または `flake.nix` の新しい `go_1_XX`）がそのバージョンを提供するようにしてください。nixpkgsにまだ入っていないバージョンだとflakeのビルドが失敗するため、nixpkgsへの反映を待ってから上げてください。
+- **Goのバージョンを上げた**（`go.mod`、`e2e/go.mod`、`tools/go.mod`、`.go-version`）— 同じ変更で `nix flake update` を実行し、`go_1_27`（または `flake.nix` の新しい `go_1_XX`）がそのバージョンを提供するようにしてください。nixpkgsにまだ入っていないバージョンだとflakeのビルドが失敗するため、nixpkgsへの反映を待ってから上げてください。

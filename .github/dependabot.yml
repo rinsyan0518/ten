@@ -5,6 +5,13 @@ updates:
     schedule:
       interval: "weekly"
 
+  # E2E tests are a separate module so testcontainers stays out of the
+  # root go.mod (see Makefile).
+  - package-ecosystem: "gomod"
+    directory: "/e2e"
+    schedule:
+      interval: "weekly"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

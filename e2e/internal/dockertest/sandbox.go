@@ -42,7 +42,7 @@ type Config struct {
 //
 //	func TestMain(m *testing.M) {
 //		os.Exit(dockertest.RunWithSharedContainer(m, dockertest.Config{
-//			Context:    "../..",
+//			Context:    "..",
 //			Dockerfile: "Dockerfile.test",
 //		}))
 //	}
