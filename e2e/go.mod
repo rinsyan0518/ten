@@ -1,4 +1,4 @@
-module github.com/rinsyan0518/ten/test/e2e
+module github.com/rinsyan0518/ten/e2e
 
 go 1.27.4
 

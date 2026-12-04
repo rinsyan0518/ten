@@ -25,7 +25,7 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: |
             go.sum
-            test/e2e/go.sum
+            e2e/go.sum
             tools/go.sum
 
       - name: Format check

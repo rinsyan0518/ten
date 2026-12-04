@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rinsyan0518/ten/test/e2e/internal/tencli"
+	"github.com/rinsyan0518/ten/e2e/internal/tencli"
 )
 
 func TestApply_RunsAfterHook(t *testing.T) {

@@ -42,7 +42,7 @@
       packages = forAllSystems (
         pkgs:
         let
-          # Keep in sync with the go directive in go.mod, test/e2e/go.mod,
+          # Keep in sync with the go directive in go.mod, e2e/go.mod,
           # tools/go.mod and .go-version.
           go = pkgs.go_1_27;
           buildGoModule = pkgs.buildGoModule.override { inherit go; };
@@ -80,7 +80,7 @@
             # Unit tests write to the real filesystem, and on macOS the Nix
             # build sandbox is off by default, so they could touch the
             # builder's real $HOME. CI runs them instead. (The e2e tests are
-            # a separate module under test/e2e, outside src, and need Docker.)
+            # a separate module under e2e/, outside src, and need Docker.)
             doCheck = false;
 
             meta = {

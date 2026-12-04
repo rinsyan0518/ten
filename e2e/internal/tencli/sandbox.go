@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rinsyan0518/ten/test/e2e/internal/dockertest"
+	"github.com/rinsyan0518/ten/e2e/internal/dockertest"
 )
 
 // Sandbox wraps a dockertest.Sandbox with helpers for running the ten

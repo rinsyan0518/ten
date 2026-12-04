@@ -5,13 +5,13 @@ GO_TOOL := go tool -modfile=tools/go.mod
 GOLANGCI_LINT := $(GO_TOOL) golangci-lint
 GOVULNCHECK := $(GO_TOOL) govulncheck
 
-# E2E tests live in their own module (test/e2e/go.mod) so testcontainers
+# E2E tests live in their own module (e2e/go.mod) so testcontainers
 # and its ~50 transitive deps stay out of this module's go.mod/go.sum
 # (and out of the Nix flake's vendorHash). `./...` here never descends
 # into it; the e2e module's targets run with `go -C $(E2E_DIR)`, so
 # -modfile is relative to $(E2E_DIR).
-E2E_DIR := test/e2e
-E2E_GO_TOOL := go -C $(E2E_DIR) tool -modfile=../../tools/go.mod
+E2E_DIR := e2e
+E2E_GO_TOOL := go -C $(E2E_DIR) tool -modfile=../tools/go.mod
 
 .PHONY: build test e2e lint fmt fmt-check vulncheck ci check-tag
 

@@ -2,4 +2,4 @@
 bin/
 # The image builds only the root module; keeping the e2e module out of the
 # context means editing a test doesn't invalidate the `go build` layer.
-test/
+e2e/

@@ -8,7 +8,7 @@ updates:
   # E2E tests are a separate module so testcontainers stays out of the
   # root go.mod (see Makefile).
   - package-ecosystem: "gomod"
-    directory: "/test/e2e"
+    directory: "/e2e"
     schedule:
       interval: "weekly"
 
