@@ -13,3 +13,14 @@ make fmt-check  # golangci-lint fmt --diff (fails if formatting is needed)
 make vulncheck  # govulncheck ./...
 make ci         # build + fmt-check + lint + vulncheck + test
 ```
+
+## Nix
+
+`nix develop` でGoツールチェーンと `make` が使えるシェルに入れます。golangci-lintとgovulncheckは意図的に含めていません。Nix外と同じく、上記の `make` ターゲットが固定バージョンを `./bin` にインストールします。
+
+`nix build` は `ten` を `./result/bin/ten` にビルドします。テストはDockerが必要なため実行しません（CIで別途実行します）。
+
+依存やツールチェーンを変更するときはflakeも合わせて更新してください:
+
+- **`go.mod` / `go.sum` を変更した** — `flake.nix` の `vendorHash` が古くなり、`nix build` がhash mismatchで失敗します。エラーの `got:` に出たハッシュで `vendorHash` を置き換えてください（先に `pkgs.lib.fakeHash` にしておくとハッシュを得られます）。
+- **Goのバージョンを上げた**（`go.mod`、`.go-version`）— 同じ変更で `nix flake update` を実行し、`go_1_27`（または `flake.nix` の新しい `go_1_XX`）がそのバージョンを提供するようにしてください。nixpkgsにまだ入っていないバージョンだとflakeのビルドが失敗するため、nixpkgsへの反映を待ってから上げてください。
