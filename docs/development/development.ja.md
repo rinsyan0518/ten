@@ -26,4 +26,4 @@ make ci         # build + fmt-check + lint + vulncheck + test + e2e
 依存やツールチェーンを変更するときはflakeも合わせて更新してください:
 
 - **`go.mod` / `go.sum` を変更した** — `flake.nix` の `vendorHash` が古くなり、`nix build` がhash mismatchで失敗します。エラーの `got:` に出たハッシュで `vendorHash` を置き換えてください（先に `pkgs.lib.fakeHash` にしておくとハッシュを得られます）。
-- **Goのバージョンを上げた**（`go.mod`、`.go-version`）— 同じ変更で `nix flake update` を実行し、`go_1_27`（または `flake.nix` の新しい `go_1_XX`）がそのバージョンを提供するようにしてください。nixpkgsにまだ入っていないバージョンだとflakeのビルドが失敗するため、nixpkgsへの反映を待ってから上げてください。
+- **Goのバージョンを上げた**（`go.mod`、`test/e2e/go.mod`、`tools/go.mod`、`.go-version`）— 同じ変更で `nix flake update` を実行し、`go_1_27`（または `flake.nix` の新しい `go_1_XX`）がそのバージョンを提供するようにしてください。nixpkgsにまだ入っていないバージョンだとflakeのビルドが失敗するため、nixpkgsへの反映を待ってから上げてください。

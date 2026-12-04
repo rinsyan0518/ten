@@ -42,7 +42,8 @@
       packages = forAllSystems (
         pkgs:
         let
-          # Keep in sync with the go directive in go.mod / .go-version.
+          # Keep in sync with the go directive in go.mod, test/e2e/go.mod,
+          # tools/go.mod and .go-version.
           go = pkgs.go_1_27;
           buildGoModule = pkgs.buildGoModule.override { inherit go; };
         in

@@ -26,4 +26,4 @@ make ci         # build + fmt-check + lint + vulncheck + test + e2e
 Keep the flake in sync when changing dependencies or the toolchain:
 
 - **`go.mod` / `go.sum` changed** — the `vendorHash` in `flake.nix` goes stale and `nix build` fails with a hash mismatch. Replace `vendorHash` with the `got:` hash from the error (or set it to `pkgs.lib.fakeHash` first to get one).
-- **Go version bumped** (`go.mod`, `.go-version`) — run `nix flake update` in the same change so `go_1_27` (or the new `go_1_XX` in `flake.nix`) provides that version. If nixpkgs hasn't packaged it yet, the flake build fails, so wait for nixpkgs before bumping.
+- **Go version bumped** (`go.mod`, `test/e2e/go.mod`, `tools/go.mod`, `.go-version`) — run `nix flake update` in the same change so `go_1_27` (or the new `go_1_XX` in `flake.nix`) provides that version. If nixpkgs hasn't packaged it yet, the flake build fails, so wait for nixpkgs before bumping.
