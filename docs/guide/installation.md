@@ -16,6 +16,24 @@ Or via Go:
 go install github.com/rinsyan0518/ten/cmd/ten@latest
 ```
 
+Or via Nix (flakes), on x86_64-linux, aarch64-linux and aarch64-darwin (nixpkgs no longer supports Intel Macs; use one of the other methods there). The flake builds from the latest `main`, so `ten --version` reports `(devel)+<commit>`:
+
+```bash
+nix run github:rinsyan0518/ten -- --help   # try it without installing
+nix profile install github:rinsyan0518/ten # install into your profile
+```
+
+To manage it declaratively, add the flake as an input and use its package, e.g. with home-manager:
+
+```nix
+{
+  inputs.ten.url = "github:rinsyan0518/ten";
+
+  # in your home-manager module:
+  # home.packages = [ inputs.ten.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+}
+```
+
 Or clone and build:
 
 ```bash

@@ -38,3 +38,28 @@ jobs:
 
       - name: Test
         run: make test
+
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      # Evaluates every system's outputs, so a platform that stops
+      # evaluating (e.g. dropped from nixpkgs) fails here.
+      - name: Flake check
+        run: nix flake check --all-systems --print-build-logs
+
+      - name: Format check
+        run: nix fmt -- --check flake.nix
+
+      # Fails with a hash mismatch when vendorHash is stale after a
+      # go.mod/go.sum change.
+      - name: Build
+        run: nix build --print-build-logs
+
+      - name: Smoke test
+        run: ./result/bin/ten --version

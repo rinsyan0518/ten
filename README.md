@@ -22,7 +22,7 @@ English | [日本語](README.ja.md)
 curl -fsSL https://raw.githubusercontent.com/rinsyan0518/ten/main/install.sh | sh
 ```
 
-Linux and macOS (amd64/arm64) only. For `go install`, building from source, and install options, see [Installation](docs/guide/installation.md).
+Linux and macOS (amd64/arm64) only. For `go install`, Nix, building from source, and install options, see [Installation](docs/guide/installation.md).
 
 ## Example
 
