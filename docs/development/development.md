@@ -16,7 +16,7 @@ make ci         # build + fmt-check + lint + vulncheck + test
 
 ## Nix
 
-`nix develop` opens a shell with the Go toolchain and `make`. golangci-lint and govulncheck are not part of it on purpose: the `make` targets above install their pinned versions into `./bin`, the same as outside Nix.
+`nix develop` opens a shell with the Go toolchain and `make`. golangci-lint and govulncheck are not part of it on purpose: the `make` targets above run the versions pinned in `tools/go.mod` via `go tool`, the same as outside Nix. Dependabot keeps those pins up to date.
 
 `nix build` builds `ten` into `./result/bin/ten`. It does not run tests (they need Docker); CI runs those separately.
 

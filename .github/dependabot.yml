@@ -14,3 +14,16 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+
+  # Dev tools run via `go tool -modfile=tools/go.mod` (see Makefile).
+  # Tool deps are recorded as `// indirect`, so allow them explicitly,
+  # and only the tools themselves — their transitive deps follow.
+  - package-ecosystem: "gomod"
+    directory: "/tools"
+    schedule:
+      interval: "weekly"
+    allow:
+      - dependency-name: "github.com/golangci/golangci-lint/v2"
+        dependency-type: "all"
+      - dependency-name: "golang.org/x/vuln"
+        dependency-type: "all"

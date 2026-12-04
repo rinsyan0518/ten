@@ -1,8 +1,9 @@
-GOLANGCI_LINT_VERSION := v2.15.0
-GOLANGCI_LINT := bin/golangci-lint
-
-GOVULNCHECK_VERSION := v1.7.0
-GOVULNCHECK := bin/govulncheck
+# Dev tools are pinned in a separate module (tools/go.mod) so Dependabot
+# can bump them, while their ~100 transitive deps stay out of this
+# module's go.mod/go.sum. `go tool` builds and caches them per version.
+GO_TOOL := go tool -modfile=tools/go.mod
+GOLANGCI_LINT := $(GO_TOOL) golangci-lint
+GOVULNCHECK := $(GO_TOOL) govulncheck
 
 .PHONY: build test lint fmt fmt-check vulncheck ci check-tag
 
@@ -12,16 +13,16 @@ build:
 test:
 	go test -p 1 ./...
 
-lint: $(GOLANGCI_LINT)
+lint:
 	$(GOLANGCI_LINT) run
 
-fmt: $(GOLANGCI_LINT)
+fmt:
 	$(GOLANGCI_LINT) fmt
 
-fmt-check: $(GOLANGCI_LINT)
+fmt-check:
 	$(GOLANGCI_LINT) fmt --diff
 
-vulncheck: $(GOVULNCHECK)
+vulncheck:
 	$(GOVULNCHECK) ./...
 
 ci: build fmt-check lint vulncheck test
@@ -31,15 +32,3 @@ check-tag:
 	@test -n "$(TAG)" || (echo "usage: make check-tag TAG=vX.Y.Z[-rc.N]" && exit 1)
 	go run ./cmd/checktag $(TAG)
 
-# Installed into a repo-local ./bin (not GOPATH/bin) so this doesn't
-# overwrite a golangci-lint version another project on the machine
-# depends on. Built in isolation via `go install <pkg>@version`, which
-# does not touch this module's go.mod/go.sum — golangci-lint vendors
-# ~100 linters, and pulling that in as a real dependency (e.g. via
-# `go get -tool`) would bloat go.sum with unrelated transitive deps.
-$(GOLANGCI_LINT):
-	GOBIN=$(CURDIR)/bin go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
-
-# Same repo-local, go.mod-untouched install as golangci-lint above.
-$(GOVULNCHECK):
-	GOBIN=$(CURDIR)/bin go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)

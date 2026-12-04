@@ -16,7 +16,7 @@ make ci         # build + fmt-check + lint + vulncheck + test
 
 ## Nix
 
-`nix develop` でGoツールチェーンと `make` が使えるシェルに入れます。golangci-lintとgovulncheckは意図的に含めていません。Nix外と同じく、上記の `make` ターゲットが固定バージョンを `./bin` にインストールします。
+`nix develop` でGoツールチェーンと `make` が使えるシェルに入れます。golangci-lintとgovulncheckは意図的に含めていません。Nix外と同じく、上記の `make` ターゲットが `tools/go.mod` で固定したバージョンを `go tool` 経由で実行します。固定バージョンはDependabotが更新します。
 
 `nix build` は `ten` を `./result/bin/ten` にビルドします。テストはDockerが必要なため実行しません（CIで別途実行します）。
 
