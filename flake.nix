@@ -96,8 +96,8 @@
 
       devShells = forAllSystems (pkgs: {
         # golangci-lint and govulncheck are intentionally not provided here:
-        # the Makefile installs pinned versions into ./bin, keeping a single
-        # source of truth for their versions.
+        # the Makefile runs the versions pinned in tools/go.mod via `go tool`,
+        # keeping a single source of truth for their versions.
         default = pkgs.mkShell {
           packages = [
             pkgs.go_1_27
