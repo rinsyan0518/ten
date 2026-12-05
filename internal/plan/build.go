@@ -75,9 +75,7 @@ type ToolPlan struct {
 	Before    string
 	Links     []LinkStep
 	Templates []TemplateStep
-	// Once is non-empty only when the tool defines a once hook and this
-	// run newly manages at least one of the tool's targets (i.e. a
-	// desired target absent from Current.ManagedResources).
+	// Once is set only when at least one step ArmsOnce.
 	Once  string
 	After string
 }

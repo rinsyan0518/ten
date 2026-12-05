@@ -11,7 +11,7 @@ import (
 	"github.com/rinsyan0518/ten/internal/state"
 )
 
-func TestExecutors_CarryTheWholeCurrentState(t *testing.T) {
+func TestApplyAndDestroy_KeepInitSettingsAndLastApplied(t *testing.T) {
 	dir := t.TempDir()
 	source := filepath.Join(dir, "dotfiles", ".gitconfig")
 	if err := os.MkdirAll(filepath.Dir(source), 0o755); err != nil {

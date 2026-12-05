@@ -10,7 +10,9 @@ import (
 
 // ExecParams configures a single execution of an apply plan.
 type ExecParams struct {
-	Plan      plan.Plan
+	Plan plan.Plan
+	// Current is the state the plan was built from; the next state is a
+	// copy of it.
 	Current   state.State
 	BackupDir string
 	// Vars and Ten feed template rendering, which happens here rather

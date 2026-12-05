@@ -394,7 +394,7 @@ func TestBuild_OmitsToolsWithNothingToDo(t *testing.T) {
 	}
 }
 
-func TestBuild_StepsCarryTheCurrentRecord(t *testing.T) {
+func TestBuild_PlansEachTargetFromItsStateRecord(t *testing.T) {
 	tracked := state.Resource{Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/b/1/.gitconfig"}
 	pending := state.Resource{Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl", OncePending: true}
 	stale := state.Resource{Tool: "old", Type: "symlink", Source: "/dotfiles/old", BackupPath: "/b/1/.old"}
@@ -418,22 +418,22 @@ func TestBuild_StepsCarryTheCurrentRecord(t *testing.T) {
 	}
 	links, tmpls := p.Tools[0].Links, p.Tools[0].Templates
 
-	t.Run("given a fully tracked target, its step carries the record and does not arm once", func(t *testing.T) {
+	t.Run("given a tracked target, it keeps the recorded backup and does not re-arm once", func(t *testing.T) {
 		if links[0].Prev != tracked || links[0].ArmsOnce {
 			t.Fatalf("got %+v", links[0])
 		}
 	})
-	t.Run("given an untracked target, its step arms once", func(t *testing.T) {
+	t.Run("given an untracked target, it arms once", func(t *testing.T) {
 		if links[1].Prev != (state.Resource{}) || !links[1].ArmsOnce {
 			t.Fatalf("got %+v", links[1])
 		}
 	})
-	t.Run("given a once-pending target, its step carries the record and arms once", func(t *testing.T) {
+	t.Run("given a once-pending target, it keeps the record and re-arms once", func(t *testing.T) {
 		if tmpls[0].Prev != pending || !tmpls[0].ArmsOnce {
 			t.Fatalf("got %+v", tmpls[0])
 		}
 	})
-	t.Run("given a target no longer desired, its prune step carries the record", func(t *testing.T) {
+	t.Run("given a target no longer desired, it prunes using the recorded backup and source", func(t *testing.T) {
 		if len(p.Prunes) != 1 || p.Prunes[0].Resource != stale {
 			t.Fatalf("got %+v", p.Prunes)
 		}
