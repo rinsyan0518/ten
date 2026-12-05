@@ -7,13 +7,14 @@ import (
 
 	"github.com/rinsyan0518/ten/internal/config"
 	"github.com/rinsyan0518/ten/internal/pathresolve"
+	"github.com/rinsyan0518/ten/internal/state"
 )
 
 // Target is one desired filesystem resource: a symlink or rendered
 // template that a tool wants to exist at Target's path.
 type Target struct {
 	Tool   string
-	Kind   string // "symlink" | "template"
+	Kind   state.ResourceType
 	Target string
 	Source string
 }
@@ -51,7 +52,7 @@ func Desired(merged config.Merged, order []string, env pathresolve.Env) ([]Targe
 			if err != nil {
 				return nil, fmt.Errorf("tool %s: %w", name, err)
 			}
-			t := Target{Tool: name, Kind: "symlink", Target: target, Source: filepath.Join(merged.DotfilesRoot, tool.Links[key])}
+			t := Target{Tool: name, Kind: state.Symlink, Target: target, Source: filepath.Join(merged.DotfilesRoot, tool.Links[key])}
 			if err := claim(t); err != nil {
 				return nil, err
 			}
@@ -68,7 +69,7 @@ func Desired(merged config.Merged, order []string, env pathresolve.Env) ([]Targe
 			if err != nil {
 				return nil, fmt.Errorf("tool %s: %w", name, err)
 			}
-			t := Target{Tool: name, Kind: "template", Target: target, Source: filepath.Join(merged.DotfilesRoot, tool.Templates[key])}
+			t := Target{Tool: name, Kind: state.Template, Target: target, Source: filepath.Join(merged.DotfilesRoot, tool.Templates[key])}
 			if err := claim(t); err != nil {
 				return nil, err
 			}

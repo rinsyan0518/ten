@@ -55,14 +55,14 @@ func (osInspector) ReadFile(path string) ([]byte, error) {
 // resource ten recorded in res, or "" if it still is.
 func Disowned(ins Inspector, path string, entry Entry, res state.Resource) (string, error) {
 	switch res.Type {
-	case "symlink":
+	case state.Symlink:
 		if !entry.IsSymlink {
 			return "no longer a symlink created by ten", nil
 		}
 		if !pathresolve.EqualPaths(entry.LinkDest, res.Source) {
 			return fmt.Sprintf("symlink now points at %s, not %s", entry.LinkDest, res.Source), nil
 		}
-	case "template":
+	case state.Template:
 		// Checked before reading: reading a FIFO would block forever.
 		if !entry.IsRegular {
 			return "no longer a regular file written by ten", nil

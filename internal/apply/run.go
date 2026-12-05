@@ -126,7 +126,7 @@ func Execute(p ExecParams) (Result, state.State, error) {
 		for _, step := range tp.Links {
 			if step.Action == plan.ActionNoop {
 				// Record it anyway: a correct symlink may be on disk untracked.
-				newState.ManagedResources[step.Target] = state.Resource{Tool: tp.Tool, Type: "symlink", Source: step.Source, BackupPath: step.Prev.BackupPath}
+				newState.ManagedResources[step.Target] = state.Resource{Tool: tp.Tool, Type: state.Symlink, Source: step.Source, BackupPath: step.Prev.BackupPath}
 				outcome.Links = append(outcome.Links, LinkResult{Target: step.Target, Source: step.Source, Skipped: true})
 				continue
 			}
@@ -134,7 +134,7 @@ func Execute(p ExecParams) (Result, state.State, error) {
 			if err != nil {
 				return fail(err)
 			}
-			newState.ManagedResources[step.Target] = state.Resource{Tool: tp.Tool, Type: "symlink", Source: step.Source, BackupPath: keepBackup(result.BackupPath, step.Prev)}
+			newState.ManagedResources[step.Target] = state.Resource{Tool: tp.Tool, Type: state.Symlink, Source: step.Source, BackupPath: keepBackup(result.BackupPath, step.Prev)}
 			outcome.Links = append(outcome.Links, result)
 		}
 
@@ -145,7 +145,7 @@ func Execute(p ExecParams) (Result, state.State, error) {
 			if err != nil {
 				return fail(err)
 			}
-			newState.ManagedResources[step.Target] = state.Resource{Tool: tp.Tool, Type: "template", Source: step.Source, BackupPath: keepBackup(result.BackupPath, step.Prev), ContentHash: result.ContentHash}
+			newState.ManagedResources[step.Target] = state.Resource{Tool: tp.Tool, Type: state.Template, Source: step.Source, BackupPath: keepBackup(result.BackupPath, step.Prev), ContentHash: result.ContentHash}
 			outcome.Templates = append(outcome.Templates, result)
 		}
 

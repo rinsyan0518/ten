@@ -11,12 +11,20 @@ import (
 	"time"
 )
 
+// ResourceType is the kind of a managed resource.
+type ResourceType string
+
+const (
+	Symlink  ResourceType = "symlink"
+	Template ResourceType = "template"
+)
+
 // Resource is a single filesystem resource ten created and now manages.
 type Resource struct {
-	Tool       string `json:"tool"`
-	Type       string `json:"type"` // "symlink" | "template"
-	Source     string `json:"source"`
-	BackupPath string `json:"backup_path,omitempty"`
+	Tool       string       `json:"tool"`
+	Type       ResourceType `json:"type"`
+	Source     string       `json:"source"`
+	BackupPath string       `json:"backup_path,omitempty"`
 	// ContentHash is HashContent of the template output ten last wrote
 	// ("template" resources only). It lets destroy/prune verify the file
 	// is still ten's own before deleting it, the way a symlink's

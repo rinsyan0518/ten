@@ -153,14 +153,14 @@ func Build(p BuildParams) (Plan, error) {
 			armsOnce := !tracked || prev.OncePending
 			newlyManaged = newlyManaged || armsOnce
 			switch d.Kind {
-			case "symlink":
+			case state.Symlink:
 				step, err := planLink(d, p.Inspector)
 				if err != nil {
 					return Plan{}, fmt.Errorf("tool %s: %w", name, err)
 				}
 				step.Prev, step.ArmsOnce = prev, armsOnce
 				tp.Links = append(tp.Links, step)
-			case "template":
+			case state.Template:
 				step, err := planTemplate(d, prev, p.Inspector)
 				if err != nil {
 					return Plan{}, fmt.Errorf("tool %s: %w", name, err)
@@ -210,7 +210,7 @@ func planTemplate(d Target, prev state.Resource, ins inspect.Inspector) (Templat
 	}
 	// Anything but ten's own unmodified output is backed up before writing.
 	step.Action = ActionReplace
-	if prev.Type == "template" {
+	if prev.Type == state.Template {
 		reason, err := inspect.Disowned(ins, d.Target, entry, prev)
 		if err != nil {
 			return TemplateStep{}, err
