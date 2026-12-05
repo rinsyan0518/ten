@@ -167,13 +167,14 @@ func Execute(p ExecParams) (Result, state.State, error) {
 	return Result{Outcomes: outcomes, Prunes: prunes}, newState, nil
 }
 
-// keepBackup returns the backup taken this run, else the one already on
-// record: destroy must still restore the user's original file.
+// keepBackup returns the backup already on record, else the one taken this
+// run: destroy restores the file that was there before ten, so a later
+// backup (e.g. of edited output) stays on disk but is not recorded.
 func keepBackup(taken string, prev state.Resource) string {
-	if taken != "" {
-		return taken
+	if prev.BackupPath != "" {
+		return prev.BackupPath
 	}
-	return prev.BackupPath
+	return taken
 }
 
 // markOncePending flags target's record in next as once-pending, if this

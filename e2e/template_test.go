@@ -127,6 +127,44 @@ templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
 	}
 }
 
+func TestDestroy_RestoresThePreTenFileAfterEditedOutputWasBackedUp(t *testing.T) {
+	sb := tencli.NewSandbox(t)
+	home := sb.Home()
+
+	// Given a user file that ten replaced with template output
+	sb.Init(t, home, home+"/dotfiles")
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
+`)
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "rendered\n")
+	sb.WriteFile(t, home+"/.gitconfig.local", "original\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("first apply failed (exit %d): %s", code, out)
+	}
+
+	// And the output was then edited and re-rendered with a second backup
+	sb.Exec(t, "sleep 1")
+	sb.WriteFile(t, home+"/.gitconfig.local", "hand edited\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("second apply failed (exit %d): %s", code, out)
+	}
+	findOut, _, _ := sb.Exec(t, "find "+home+"/.local/state/ten/backup -name .gitconfig.local | wc -l")
+	if strings.TrimSpace(findOut) != "2" {
+		t.Fatalf("expected two backups, got %q", findOut)
+	}
+
+	// When destroy runs
+	if out, code := sb.Run(t, home, "destroy"); code != 0 {
+		t.Fatalf("destroy failed (exit %d): %s", code, out)
+	}
+
+	// Then the file from before ten is restored
+	if got := sb.ReadFile(t, home+"/.gitconfig.local"); got != "original\n" {
+		t.Fatalf("expected the pre-ten file restored, got %q", got)
+	}
+}
+
 func TestApply_RendersTemplateWithTenContext(t *testing.T) {
 	sb := tencli.NewSandbox(t)
 	home := sb.Home()
