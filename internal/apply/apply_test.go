@@ -143,3 +143,27 @@ func TestLink_SymlinkDifferingOnlyInPathSpellingIsUpToDate(t *testing.T) {
 		t.Fatalf("no backup should be taken for an equivalent symlink, got %q", result.BackupPath)
 	}
 }
+
+func TestUnlink_TemplateOutputThatCannotBeReadIsSkipped(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can read any file")
+	}
+	target := filepath.Join(t.TempDir(), ".gitconfig.local")
+	if err := os.WriteFile(target, []byte("what ten wrote"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := apply.Unlink(apply.UnlinkRequest{
+		Target:   target,
+		Resource: state.Resource{Type: state.Template, ContentHash: state.HashContent([]byte("what ten wrote"))},
+	})
+	if err != nil {
+		t.Fatalf("Unlink: %v", err)
+	}
+	if !result.Skipped {
+		t.Fatalf("expected an unverifiable target to be skipped, got %+v", result)
+	}
+	if _, statErr := os.Lstat(target); statErr != nil {
+		t.Fatalf("target must be left in place: %v", statErr)
+	}
+}

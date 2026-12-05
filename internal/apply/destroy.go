@@ -44,7 +44,8 @@ func Unlink(req UnlinkRequest) (UnlinkResult, error) {
 	if entry.Exists {
 		reason, err := inspect.Disowned(ins, req.Target, entry, req.Resource)
 		if err != nil {
-			return UnlinkResult{}, fmt.Errorf("apply: %w", err)
+			// Unverifiable means not provably ten's: leave it alone.
+			reason = fmt.Sprintf("could not verify it is ten's (%v)", err)
 		}
 		if reason != "" {
 			return UnlinkResult{Target: req.Target, Skipped: true, SkipReason: reason}, nil
