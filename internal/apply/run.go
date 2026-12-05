@@ -141,7 +141,7 @@ func Execute(p ExecParams) (Result, state.State, error) {
 		for _, step := range tp.Templates {
 			ten := p.Ten
 			ten.Tool = tp.Tool
-			result, err := p.Executor.RenderTemplate(step.Target, step.Source, p.Vars, ten, p.BackupDir, step.Action == plan.ActionReplace)
+			result, err := p.Executor.RenderTemplate(step.Target, step.Source, p.Vars, ten, p.BackupDir, occupant(step))
 			if err != nil {
 				return fail(err)
 			}
@@ -165,6 +165,19 @@ func Execute(p ExecParams) (Result, state.State, error) {
 	}
 
 	return Result{Outcomes: outcomes, Prunes: prunes}, newState, nil
+}
+
+// occupant maps a template step's plan action to what RenderTemplate will
+// find at its target.
+func occupant(step plan.TemplateStep) Occupant {
+	switch {
+	case step.Action != plan.ActionReplace:
+		return OwnOutput
+	case step.Prev.Type == state.Template:
+		return EditedOutput
+	default:
+		return Foreign
+	}
 }
 
 // keepBackup returns the backup already on record, else the one taken this

@@ -24,18 +24,24 @@ type TemplateResult struct {
 	ContentHash string
 }
 
-// RenderTemplate renders the template at source using vars and ten as
-// context and writes the result to target. It runs at execution time —
-// after the owning tool's before hook — because a hook may generate or
-// update the source.
-//
-// If backup is true (the plan saw a foreign file at target), whatever
-// occupies target is backed up under backupDir before writing. Without
-// backup, the target is ten's own previous output: when its content
-// already equals the fresh render, nothing is written and the result is
-// marked Skipped, so an idempotent re-apply neither rewrites the file
-// nor churns its mtime.
-func RenderTemplate(target, source string, vars map[string]string, ten SystemInfo, backupDir string, backup bool) (TemplateResult, error) {
+// Occupant is what RenderTemplate may find at an existing target.
+type Occupant int
+
+const (
+	// OwnOutput is ten's unmodified previous output: rewritten in place.
+	OwnOutput Occupant = iota
+	// EditedOutput is ten's previous output the user edited: backed up.
+	EditedOutput
+	// Foreign is a file ten never wrote: always backed up, so destroy can
+	// restore it.
+	Foreign
+)
+
+// RenderTemplate renders source with vars and ten and writes it to target.
+// It runs after the tool's before hook, which may generate the source.
+// Unless target is Foreign, a regular file already holding the rendered
+// content is left untouched (Skipped).
+func RenderTemplate(target, source string, vars map[string]string, ten SystemInfo, backupDir string, occupant Occupant) (TemplateResult, error) {
 	text, err := os.ReadFile(source)
 	if err != nil {
 		return TemplateResult{}, fmt.Errorf("apply: read template %s: %w", source, err)
@@ -62,29 +68,26 @@ func RenderTemplate(target, source string, vars map[string]string, ten SystemInf
 		mode = info.Mode().Perm() &^ 0o077
 	}
 
-	var backupPath string
-	switch {
-	case backup && exists:
-		if backupPath, err = moveToBackup(target, backupDir); err != nil {
-			return TemplateResult{}, err
-		}
-	case !backup && exists && info.Mode().IsRegular():
-		// Overwriting ten's own previous output: compare first so an
-		// unchanged template is reported up to date instead of rewritten.
+	if exists && info.Mode().IsRegular() && occupant != Foreign {
 		current, err := os.ReadFile(target)
 		if err != nil {
 			return TemplateResult{}, fmt.Errorf("apply: read %s: %w", target, err)
 		}
 		if bytes.Equal(current, content) {
-			// Up to date content still gets its mode tightened, or output
-			// written world-readable by an older ten would stay that way
-			// for as long as its content never changes.
+			// Still tighten the mode: older ten wrote output as 0644.
 			if info.Mode().Perm() != mode {
 				if err := os.Chmod(target, mode); err != nil {
 					return TemplateResult{}, fmt.Errorf("apply: chmod %s: %w", target, err)
 				}
 			}
 			return TemplateResult{Target: target, Source: source, Skipped: true, ContentHash: contentHash}, nil
+		}
+	}
+
+	var backupPath string
+	if exists && occupant != OwnOutput {
+		if backupPath, err = moveToBackup(target, backupDir); err != nil {
+			return TemplateResult{}, err
 		}
 	}
 

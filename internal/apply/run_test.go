@@ -19,7 +19,7 @@ type fakeExecutor struct {
 	calls              []string
 	LinkFunc           func(target, source, backupDir string) (apply.LinkResult, error)
 	UnlinkFunc         func(req apply.UnlinkRequest) (apply.UnlinkResult, error)
-	RenderTemplateFunc func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error)
+	RenderTemplateFunc func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error)
 	RunHookFunc        func(cmdStr, dir string, out io.Writer) error
 }
 
@@ -39,10 +39,10 @@ func (f *fakeExecutor) Unlink(req apply.UnlinkRequest) (apply.UnlinkResult, erro
 	return apply.UnlinkResult{Target: req.Target, Restored: req.Resource.BackupPath != ""}, nil
 }
 
-func (f *fakeExecutor) RenderTemplate(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+func (f *fakeExecutor) RenderTemplate(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 	f.calls = append(f.calls, "template:"+target)
 	if f.RenderTemplateFunc != nil {
-		return f.RenderTemplateFunc(target, source, vars, ten, backupDir, backup)
+		return f.RenderTemplateFunc(target, source, vars, ten, backupDir, occupant)
 	}
 	return apply.TemplateResult{Target: target, Source: source}, nil
 }
@@ -146,7 +146,7 @@ func TestExecute_SetsTenToolPerToolWhenRenderingTemplates(t *testing.T) {
 	}
 	gotTools := map[string]string{}
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			gotTools[target] = ten.Tool
 			return apply.TemplateResult{Target: target, Source: source}, nil
 		},
@@ -171,7 +171,7 @@ func TestExecute_RecordsTemplateContentHashInState(t *testing.T) {
 		}},
 	}
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{Target: target, Source: source, ContentHash: "hash-of-render"}, nil
 		},
 	}
@@ -198,7 +198,7 @@ func TestExecute_RecordsExecutorReportedUpToDateTemplate(t *testing.T) {
 		"/home/taro/.gitconfig.local": {Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl"},
 	}}
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{Target: target, Source: source, Skipped: true}, nil
 		},
 	}
@@ -512,7 +512,7 @@ func TestExecute_StepFailureBeforeArmedOnceMarksTargetsPending(t *testing.T) {
 	}
 	renderErr := errors.New("render failed")
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{}, renderErr
 		},
 	}
@@ -553,7 +553,7 @@ func TestExecute_StepFailureKeepsOncePendingOnRewrittenRecords(t *testing.T) {
 	current := state.State{ManagedResources: map[string]state.Resource{"/home/taro/.gitconfig": link, "/home/taro/.gitconfig.local": tmpl}}
 	renderErr := errors.New("render failed")
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{}, renderErr
 		},
 	}

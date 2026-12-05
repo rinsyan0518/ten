@@ -164,6 +164,39 @@ templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
 	}
 }
 
+func TestApply_EditedOutputThatAlreadyMatchesTheRenderIsNotBackedUp(t *testing.T) {
+	sb := tencli.NewSandbox(t)
+	home := sb.Home()
+
+	// Given rendered output the user edited to exactly what the updated template renders
+	sb.Init(t, home, home+"/dotfiles")
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
+`)
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "v1\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("first apply failed (exit %d): %s", code, out)
+	}
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "v2\n")
+	sb.WriteFile(t, home+"/.gitconfig.local", "v2\n")
+
+	// When apply runs again
+	out, code := sb.Run(t, home, "apply")
+	if code != 0 {
+		t.Fatalf("second apply failed (exit %d): %s", code, out)
+	}
+
+	// Then it is reported up to date and nothing is backed up
+	if !strings.Contains(out, "template (up to date)") {
+		t.Fatalf("expected the template reported up to date, got: %s", out)
+	}
+	findOut, _, _ := sb.Exec(t, "find "+home+"/.local/state/ten/backup -type f 2>/dev/null")
+	if strings.TrimSpace(findOut) != "" {
+		t.Fatalf("expected no backup, found: %q", findOut)
+	}
+}
+
 func TestApply_RendersTemplateWithTenContext(t *testing.T) {
 	sb := tencli.NewSandbox(t)
 	home := sb.Home()

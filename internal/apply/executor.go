@@ -10,12 +10,7 @@ import "io"
 type Executor interface {
 	Link(target, source, backupDir string) (LinkResult, error)
 	Unlink(req UnlinkRequest) (UnlinkResult, error)
-	// RenderTemplate renders source with vars/ten and writes the result
-	// to target. backup requests that whatever currently occupies target
-	// be backed up under backupDir first; without it, a target whose
-	// content already equals the render is left untouched
-	// (TemplateResult.Skipped).
-	RenderTemplate(target, source string, vars map[string]string, ten SystemInfo, backupDir string, backup bool) (TemplateResult, error)
+	RenderTemplate(target, source string, vars map[string]string, ten SystemInfo, backupDir string, occupant Occupant) (TemplateResult, error)
 	// RunHook runs cmdStr through a shell with dir as its working
 	// directory (the dotfiles root).
 	RunHook(cmdStr, dir string, out io.Writer) error
@@ -35,8 +30,8 @@ func (osExecutor) Unlink(req UnlinkRequest) (UnlinkResult, error) {
 	return Unlink(req)
 }
 
-func (osExecutor) RenderTemplate(target, source string, vars map[string]string, ten SystemInfo, backupDir string, backup bool) (TemplateResult, error) {
-	return RenderTemplate(target, source, vars, ten, backupDir, backup)
+func (osExecutor) RenderTemplate(target, source string, vars map[string]string, ten SystemInfo, backupDir string, occupant Occupant) (TemplateResult, error) {
+	return RenderTemplate(target, source, vars, ten, backupDir, occupant)
 }
 
 func (osExecutor) RunHook(cmdStr, dir string, out io.Writer) error {

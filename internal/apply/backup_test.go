@@ -26,7 +26,7 @@ func TestRenderTemplate_BackupsOfTheSameTargetNeverOverwriteEachOther(t *testing
 		if err := os.WriteFile(target, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		result, err := apply.RenderTemplate(target, source, nil, apply.SystemInfo{}, backupDir, true)
+		result, err := apply.RenderTemplate(target, source, nil, apply.SystemInfo{}, backupDir, apply.Foreign)
 		if err != nil {
 			t.Fatalf("RenderTemplate: %v", err)
 		}

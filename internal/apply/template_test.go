@@ -24,7 +24,7 @@ func TestRenderTemplate_RendersVarsAndTenCreatingParentDirs(t *testing.T) {
 	src := writeSource(t, dir, "email={{ .Vars.git_email }} tool={{ .Ten.Tool }}\n")
 	target := filepath.Join(dir, "nested", "target.txt")
 
-	result, err := apply.RenderTemplate(target, src, map[string]string{"git_email": "taro@example.com"}, apply.SystemInfo{Tool: "git"}, filepath.Join(dir, "backup"), false)
+	result, err := apply.RenderTemplate(target, src, map[string]string{"git_email": "taro@example.com"}, apply.SystemInfo{Tool: "git"}, filepath.Join(dir, "backup"), apply.OwnOutput)
 	if err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestRenderTemplate_UndefinedVarIsAnErrorAndWritesNothing(t *testing.T) {
 	src := writeSource(t, dir, "email = {{ .Vars.git_email }}\n")
 	target := filepath.Join(dir, "target.txt")
 
-	_, err := apply.RenderTemplate(target, src, map[string]string{}, apply.SystemInfo{}, dir, false)
+	_, err := apply.RenderTemplate(target, src, map[string]string{}, apply.SystemInfo{}, dir, apply.OwnOutput)
 	if err == nil {
 		t.Fatalf("expected error for undefined .Vars.git_email, got nil")
 	}
@@ -68,7 +68,7 @@ func TestRenderTemplate_BacksUpForeignFileWhenRequested(t *testing.T) {
 		t.Fatalf("seed target: %v", err)
 	}
 
-	result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), true)
+	result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.Foreign)
 	if err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
@@ -100,7 +100,7 @@ func TestRenderTemplate_UnchangedOutputIsSkippedWithoutRewrite(t *testing.T) {
 		t.Fatalf("stat: %v", err)
 	}
 
-	result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), false)
+	result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.OwnOutput)
 	if err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestRenderTemplate_StaleOutputIsRewritten(t *testing.T) {
 		t.Fatalf("seed target: %v", err)
 	}
 
-	result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), false)
+	result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.OwnOutput)
 	if err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestRenderTemplate_NeverWritesThroughASymlink(t *testing.T) {
 
 	// backup=false models the update-in-place path where state says the
 	// target is ten's own template output but disk disagrees.
-	if _, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), false); err != nil {
+	if _, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.OwnOutput); err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
 	repo, _ := os.ReadFile(repoFile)
@@ -179,7 +179,7 @@ func TestRenderTemplate_NewOutputIsOwnerOnly(t *testing.T) {
 	src := writeSource(t, dir, "token={{ .Vars.token }}\n")
 	target := filepath.Join(dir, ".npmrc")
 
-	if _, err := apply.RenderTemplate(target, src, map[string]string{"token": "s3cret"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), false); err != nil {
+	if _, err := apply.RenderTemplate(target, src, map[string]string{"token": "s3cret"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.OwnOutput); err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
 	info, err := os.Stat(target)
@@ -212,7 +212,7 @@ func TestRenderTemplate_ReplacingAFileKeepsOnlyItsOwnerBits(t *testing.T) {
 				t.Fatalf("chmod target: %v", err)
 			}
 
-			if _, err := apply.RenderTemplate(target, src, map[string]string{"pw": "s3cret"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), true); err != nil {
+			if _, err := apply.RenderTemplate(target, src, map[string]string{"pw": "s3cret"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.Foreign); err != nil {
 				t.Fatalf("RenderTemplate: %v", err)
 			}
 			info, err := os.Stat(target)
@@ -237,7 +237,7 @@ func TestRenderTemplate_UpdateDropsGroupOtherBitsAndLeavesNoTempFiles(t *testing
 		t.Fatalf("seed target: %v", err)
 	}
 
-	if _, err := apply.RenderTemplate(target, src, map[string]string{"v": "new"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), false); err != nil {
+	if _, err := apply.RenderTemplate(target, src, map[string]string{"v": "new"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.OwnOutput); err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
 	if got, _ := os.ReadFile(target); string(got) != "v=new\n" {
@@ -265,7 +265,7 @@ func TestRenderTemplate_StaleSymlinkAtTargetIsReplacedNotWrittenThrough(t *testi
 		t.Fatalf("seed symlink: %v", err)
 	}
 
-	if _, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), false); err != nil {
+	if _, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.OwnOutput); err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
 	if got, _ := os.ReadFile(repoFile); string(got) != "REPO\n" {
@@ -290,7 +290,7 @@ func TestRenderTemplate_UpToDateOutputStillGetsItsModeTightened(t *testing.T) {
 		t.Fatalf("chmod target: %v", err)
 	}
 
-	result, err := apply.RenderTemplate(target, src, map[string]string{"token": "s3cret"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), false)
+	result, err := apply.RenderTemplate(target, src, map[string]string{"token": "s3cret"}, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.OwnOutput)
 	if err != nil {
 		t.Fatalf("RenderTemplate: %v", err)
 	}
@@ -300,5 +300,60 @@ func TestRenderTemplate_UpToDateOutputStillGetsItsModeTightened(t *testing.T) {
 	info, _ := os.Stat(target)
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Fatalf("mode of up-to-date output = %v, want 0600", got)
+	}
+}
+
+func TestRenderTemplate_ExistingTargetWithTheRenderedContent(t *testing.T) {
+	tests := []struct {
+		name       string
+		occupant   apply.Occupant
+		wantBackup bool
+	}{
+		{"given ten's own output, it is left up to date", apply.OwnOutput, false},
+		{"given output the state thinks was edited, it is left up to date without a backup", apply.EditedOutput, false},
+		{"given a file ten never wrote, it is still backed up so destroy can restore it", apply.Foreign, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(dir, "tmpl")
+			target := filepath.Join(dir, "out")
+			for _, p := range []string{src, target} {
+				if err := os.WriteFile(p, []byte("same\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), tt.occupant)
+			if err != nil {
+				t.Fatalf("RenderTemplate: %v", err)
+			}
+			if gotBackup := result.BackupPath != ""; gotBackup != tt.wantBackup || result.Skipped == tt.wantBackup {
+				t.Fatalf("got %+v, want backup=%v", result, tt.wantBackup)
+			}
+		})
+	}
+}
+
+func TestRenderTemplate_EditedOutputWithDifferentContentIsBackedUp(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "tmpl")
+	target := filepath.Join(dir, "out")
+	if err := os.WriteFile(src, []byte("rendered\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("hand edited\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := apply.RenderTemplate(target, src, nil, apply.SystemInfo{}, filepath.Join(dir, "backup"), apply.EditedOutput)
+	if err != nil {
+		t.Fatalf("RenderTemplate: %v", err)
+	}
+	if got, err := os.ReadFile(result.BackupPath); err != nil || string(got) != "hand edited\n" {
+		t.Fatalf("backup = %q, %v; want the edit", got, err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "rendered\n" {
+		t.Fatalf("target = %q, want the render", got)
 	}
 }
