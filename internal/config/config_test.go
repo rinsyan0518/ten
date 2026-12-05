@@ -71,10 +71,7 @@ func TestMerge_LocalOverridesRepoFieldLevel(t *testing.T) {
 		},
 	}
 
-	got, err := Merge(repo, nil, local)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	got := Merge(repo, nil, local)
 
 	wantGit := Tool{
 		Links:  map[string]string{"home:.gitconfig": "git/.gitconfig.local"},
@@ -101,10 +98,7 @@ func TestMerge_OverrideChainBaseProfileLocal(t *testing.T) {
 		"git": {Links: map[string]string{"home:.gitconfig": "git/.gitconfig.local"}},
 	}}
 
-	got, err := Merge(base, profile, local)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	got := Merge(base, profile, local)
 	want := Tool{Links: map[string]string{"home:.gitconfig": "git/.gitconfig.local"}}
 	if !reflect.DeepEqual(got.Tools["git"], want) {
 		t.Fatalf("expected local to win override chain, got %+v", got.Tools["git"])
@@ -116,10 +110,7 @@ func TestMerge_VarsOverrideChainBaseProfileLocal(t *testing.T) {
 	profile := &File{Vars: map[string]string{"git_email": "profile@example.com"}}
 	local := &File{Vars: map[string]string{"git_email": "local@example.com"}}
 
-	got, err := Merge(base, profile, local)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	got := Merge(base, profile, local)
 	if got.Vars["git_email"] != "local@example.com" {
 		t.Fatalf("expected local to win vars override chain, got %q", got.Vars["git_email"])
 	}
@@ -130,15 +121,12 @@ func TestMerge_VarsOverrideChainBaseProfileLocal(t *testing.T) {
 
 func TestMerge_NilProfileAndLocalUseBaseOnly(t *testing.T) {
 	base := File{Tools: map[string]Tool{"git": {}}}
-	got, err := Merge(base, nil, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
+	got := Merge(base, nil, nil)
 	if _, ok := got.Tools["git"]; !ok {
 		t.Fatalf("expected base tool to survive with nil profile and local, got %+v", got.Tools)
 	}
-	if !got.Enabled["git"] {
-		t.Fatalf("expected git enabled by fallback, got %+v", got.Enabled)
+	if !got.Tools["git"].IsEnabled() {
+		t.Fatalf("expected git enabled by fallback, got %+v", got.Tools)
 	}
 }
 
@@ -146,12 +134,9 @@ func TestMerge_EnabledFalseInBaseDisablesToolByDefault(t *testing.T) {
 	disabled := false
 	base := File{Tools: map[string]Tool{"git-work": {Enabled: &disabled}}}
 
-	got, err := Merge(base, nil, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Enabled["git-work"] {
-		t.Fatalf("expected git-work disabled via base's enabled=false, got %+v", got.Enabled)
+	got := Merge(base, nil, nil)
+	if got.Tools["git-work"].IsEnabled() {
+		t.Fatalf("expected git-work disabled via base's enabled=false, got %+v", got.Tools)
 	}
 }
 
@@ -161,12 +146,9 @@ func TestMerge_EnabledTrueInProfileOverridesFalseInBase(t *testing.T) {
 	base := File{Tools: map[string]Tool{"git-work": {Enabled: &disabled}}}
 	profile := &File{Tools: map[string]Tool{"git-work": {Enabled: &enabled}}}
 
-	got, err := Merge(base, profile, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !got.Enabled["git-work"] {
-		t.Fatalf("expected profile's enabled=true to override base's enabled=false, got %+v", got.Enabled)
+	got := Merge(base, profile, nil)
+	if !got.Tools["git-work"].IsEnabled() {
+		t.Fatalf("expected profile's enabled=true to override base's enabled=false, got %+v", got.Tools)
 	}
 }
 
@@ -179,12 +161,9 @@ func TestMerge_EnabledUnsetInLaterLayerKeepsEarlierValue(t *testing.T) {
 		"git-work": {Links: map[string]string{"home:.b": "b"}},
 	}}
 
-	got, err := Merge(base, profile, nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if got.Enabled["git-work"] {
-		t.Fatalf("expected base's enabled=false to survive when profile leaves enabled unset, got %+v", got.Enabled)
+	got := Merge(base, profile, nil)
+	if got.Tools["git-work"].IsEnabled() {
+		t.Fatalf("expected base's enabled=false to survive when profile leaves enabled unset, got %+v", got.Tools)
 	}
 	if got.Tools["git-work"].Links["home:.b"] != "b" {
 		t.Fatalf("expected profile's links to override base's, got %+v", got.Tools["git-work"].Links)

@@ -47,7 +47,6 @@ func TestBuild_OrdersToolsByDependencyWithHooks(t *testing.T) {
 				Templates: map[string]string{"home:.gitconfig.local": "git/gitconfig.local.tmpl"},
 			},
 		},
-		Enabled: map[string]bool{"git": true, "git-work": true},
 	}
 	fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
@@ -89,7 +88,6 @@ func TestBuild_LinkActions(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{"git": {Links: map[string]string{"home:.gitconfig": "git/.gitconfig"}}},
-				Enabled:      map[string]bool{"git": true},
 			}
 			fx := &fakeInspector{entries: map[string]inspect.Entry{target: tt.entry}}
 
@@ -114,7 +112,6 @@ func TestBuild_MissingLinkSourceIsNotAPlanError(t *testing.T) {
 	merged := config.Merged{
 		DotfilesRoot: "/dotfiles",
 		Tools:        map[string]config.Tool{"git": {Links: map[string]string{"home:.gitconfig": "git/.gitconfig"}}},
-		Enabled:      map[string]bool{"git": true},
 	}
 	fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
@@ -152,7 +149,6 @@ func TestBuild_TemplateActions(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{"git": {Templates: map[string]string{"home:.gitconfig.local": "git/tmpl"}}},
-				Enabled:      map[string]bool{"git": true},
 			}
 			current := state.State{ManagedResources: map[string]state.Resource{}}
 			if tt.prev != nil {
@@ -216,7 +212,6 @@ func TestBuild_OnceEligibility(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{"git": tt.tool},
-				Enabled:      map[string]bool{"git": true},
 			}
 			fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
@@ -355,7 +350,6 @@ func TestBuild_PruneActions(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{},
-				Enabled:      map[string]bool{},
 			}
 			current := state.State{ManagedResources: map[string]state.Resource{target: tt.res}}
 			fx := &fakeInspector{entries: tt.entries, files: tt.files}
@@ -388,7 +382,6 @@ func TestBuild_OmitsToolsWithNothingToDo(t *testing.T) {
 	merged := config.Merged{
 		DotfilesRoot: "/dotfiles",
 		Tools:        map[string]config.Tool{"empty": {}},
-		Enabled:      map[string]bool{"empty": true},
 	}
 	fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
@@ -417,7 +410,6 @@ func TestBuild_StepsCarryTheCurrentRecord(t *testing.T) {
 			Templates: map[string]string{"home:.gitconfig.local": "git/tmpl"},
 			Once:      "echo setup",
 		}},
-		Enabled: map[string]bool{"git": true},
 	}
 
 	p, err := plan.Build(plan.BuildParams{Merged: merged, Current: current, Env: testBuildEnv(), Inspector: &fakeInspector{}})

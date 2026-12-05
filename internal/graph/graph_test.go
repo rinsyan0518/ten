@@ -1,82 +1,74 @@
 package graph_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rinsyan0518/ten/internal/config"
 	"github.com/rinsyan0518/ten/internal/graph"
 )
 
-func TestSort_OrdersByDependency(t *testing.T) {
-	merged := config.Merged{
-		Tools: map[string]config.Tool{
+func disabled() *bool {
+	f := false
+	return &f
+}
+
+func TestSort(t *testing.T) {
+	t.Run("given a dependency, it orders the dependency first", func(t *testing.T) {
+		merged := config.Merged{Tools: map[string]config.Tool{
 			"git":      {},
 			"git-work": {DependsOn: []string{"git"}},
 			"nvim":     {},
+		}}
+
+		order, err := graph.Sort(merged)
+		if err != nil {
+			t.Fatalf("Sort: %v", err)
+		}
+		if len(order) != 3 || slices.Index(order, "git") > slices.Index(order, "git-work") {
+			t.Fatalf("want git before git-work, got %v", order)
+		}
+	})
+
+	t.Run("given a disabled tool, it leaves it out", func(t *testing.T) {
+		merged := config.Merged{Tools: map[string]config.Tool{"git": {}, "nvim": {Enabled: disabled()}}}
+
+		order, err := graph.Sort(merged)
+		if err != nil {
+			t.Fatalf("Sort: %v", err)
+		}
+		if !slices.Equal(order, []string{"git"}) {
+			t.Fatalf("want [git], got %v", order)
+		}
+	})
+
+	failures := []struct {
+		name  string
+		tools map[string]config.Tool
+		want  string
+	}{
+		{
+			name:  "given a dependency on a disabled tool, it fails",
+			tools: map[string]config.Tool{"git": {Enabled: disabled()}, "nvim": {DependsOn: []string{"git"}}},
+			want:  "not enabled",
 		},
-		Enabled: map[string]bool{"git": true, "git-work": true, "nvim": true},
-	}
-
-	order, err := graph.Sort(merged)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(order) != 3 {
-		t.Fatalf("expected 3 tools in order, got %v", order)
-	}
-	pos := map[string]int{}
-	for i, name := range order {
-		pos[name] = i
-	}
-	if pos["git"] >= pos["git-work"] {
-		t.Fatalf("expected git before git-work, got order %v", order)
-	}
-}
-
-func TestSort_ErrorsOnUnenabledDependency(t *testing.T) {
-	merged := config.Merged{
-		Tools:   map[string]config.Tool{"git": {}, "nvim": {DependsOn: []string{"git"}}},
-		Enabled: map[string]bool{"nvim": true},
-	}
-	if _, err := graph.Sort(merged); err == nil {
-		t.Fatalf("expected error for dependency on unenabled tool")
-	}
-}
-
-func TestSort_ErrorsOnUndefinedDependency(t *testing.T) {
-	merged := config.Merged{
-		Tools:   map[string]config.Tool{"nvim": {DependsOn: []string{"ghost"}}},
-		Enabled: map[string]bool{"nvim": true},
-	}
-	if _, err := graph.Sort(merged); err == nil {
-		t.Fatalf("expected error for dependency on undefined tool")
-	}
-}
-
-func TestSort_ErrorsOnCycle(t *testing.T) {
-	merged := config.Merged{
-		Tools: map[string]config.Tool{
-			"a": {DependsOn: []string{"b"}},
-			"b": {DependsOn: []string{"a"}},
+		{
+			name:  "given a dependency on an undefined tool, it fails",
+			tools: map[string]config.Tool{"nvim": {DependsOn: []string{"ghost"}}},
+			want:  "not defined",
 		},
-		Enabled: map[string]bool{"a": true, "b": true},
+		{
+			name:  "given a cycle, it fails",
+			tools: map[string]config.Tool{"a": {DependsOn: []string{"b"}}, "b": {DependsOn: []string{"a"}}},
+			want:  "cycle",
+		},
 	}
-	if _, err := graph.Sort(merged); err == nil {
-		t.Fatalf("expected error for cycle")
-	}
-}
-
-func TestSort_ExcludesExplicitlyDisabledTool(t *testing.T) {
-	merged := config.Merged{
-		Tools:   map[string]config.Tool{"git": {}, "nvim": {}},
-		Enabled: map[string]bool{"git": true, "nvim": false},
-	}
-
-	order, err := graph.Sort(merged)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(order) != 1 || order[0] != "git" {
-		t.Fatalf("expected only git in order, got %v", order)
+	for _, tt := range failures {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := graph.Sort(config.Merged{Tools: tt.tools}); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("want error containing %q, got %v", tt.want, err)
+			}
+		})
 	}
 }

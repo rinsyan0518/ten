@@ -70,10 +70,7 @@ func Load(root, profile string) (Merged, error) {
 		localFile = &local
 	}
 
-	merged, err := Merge(base, profileFile, localFile)
-	if err != nil {
-		return Merged{}, err
-	}
+	merged := Merge(base, profileFile, localFile)
 	merged.DotfilesRoot = root
 	return merged, nil
 }

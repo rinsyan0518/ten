@@ -19,6 +19,11 @@ type Tool struct {
 	After string `toml:"after"`
 }
 
+// IsEnabled reports whether the tool is enabled; unset means enabled.
+func (t Tool) IsEnabled() bool {
+	return t.Enabled == nil || *t.Enabled
+}
+
 // File is the parsed contents of any of ten.toml, ten.<profile>.toml, or
 // ten.local.toml — all three share the same schema. What distinguishes
 // them is layering order and location (ten.local.toml lives inside the
@@ -34,5 +39,4 @@ type Merged struct {
 	DotfilesRoot string
 	Vars         map[string]string
 	Tools        map[string]Tool
-	Enabled      map[string]bool
 }
