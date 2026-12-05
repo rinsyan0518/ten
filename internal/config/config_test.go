@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -191,4 +192,35 @@ func TestMerge_EnabledUnsetInLaterLayerKeepsEarlierValue(t *testing.T) {
 	if _, ok := got.Tools["git-work"].Links["home:.a"]; ok {
 		t.Fatalf("expected base's links to be replaced wholesale, not merged per key, got %+v", got.Tools["git-work"].Links)
 	}
+}
+
+func TestLoadFile_UnknownKeys(t *testing.T) {
+	load := func(t *testing.T, content string) (bool, error) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "ten.toml")
+		writeFile(t, path, content)
+		_, ok, err := LoadFile(path)
+		return ok, err
+	}
+
+	t.Run("given a misspelled tool field, it rejects the file naming the key", func(t *testing.T) {
+		_, err := load(t, "[tools.git]\nlink = { \"home:.gitconfig\" = \"git/.gitconfig\" }\n")
+		if err == nil || !strings.Contains(err.Error(), "tools.git.link") {
+			t.Fatalf("want unknown key error naming tools.git.link, got %v", err)
+		}
+	})
+
+	t.Run("given an unknown top-level table, it rejects the file", func(t *testing.T) {
+		_, err := load(t, "[tool.git]\nbefore = \"true\"\n")
+		if err == nil || !strings.Contains(err.Error(), "tool") {
+			t.Fatalf("want unknown key error, got %v", err)
+		}
+	})
+
+	t.Run("given the legacy enabled_tools key, it is ignored", func(t *testing.T) {
+		ok, err := load(t, "enabled_tools = [\"git\"]\n[tools.git]\nbefore = \"true\"\n")
+		if err != nil || !ok {
+			t.Fatalf("want legacy key accepted, got ok=%v err=%v", ok, err)
+		}
+	})
 }

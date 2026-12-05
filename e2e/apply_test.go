@@ -465,6 +465,37 @@ links = { "home:.gitconfig" = "git/.gitconfig" }
 	}
 }
 
+func TestApply_MisspelledConfigKeyFailsWithoutPruning(t *testing.T) {
+	sb := tencli.NewSandbox(t)
+	home := sb.Home()
+
+	// Given a managed symlink
+	sb.Init(t, home, home+"/dotfiles")
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+links = { "home:.gitconfig" = "git/.gitconfig" }
+`)
+	sb.WriteFile(t, home+"/dotfiles/git/.gitconfig", "base\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("first apply failed (exit %d): %s", code, out)
+	}
+
+	// When the config misspells "links"
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+link = { "home:.gitconfig" = "git/.gitconfig" }
+`)
+	out, code := sb.Run(t, home, "apply")
+
+	// Then apply fails naming the key and the symlink survives
+	if code == 0 || !strings.Contains(out, "tools.git.link") {
+		t.Fatalf("expected apply to fail naming tools.git.link, got exit %d: %s", code, out)
+	}
+	if isLink, _, ok := sb.Lstat(t, home+"/.gitconfig"); !ok || !isLink {
+		t.Fatalf("expected the managed symlink to survive")
+	}
+}
+
 func TestApply_ErrorsWhenDotfilesRootDoesNotExist(t *testing.T) {
 	sb := tencli.NewSandbox(t)
 	home := sb.Home()

@@ -24,8 +24,9 @@ after  = "echo after"                                                 # shell co
 
 How `depends_on` orders tools and when each hook runs is described in [How apply works](../concepts/apply.md).
 
-Three safety checks fail an apply up front:
+Four safety checks fail an apply up front:
 
+- **Unknown keys are an error.** A misspelled key (e.g. `link` instead of `links`) fails the apply instead of being ignored, which would otherwise prune everything that key used to manage.
 - **Undefined template variables are an error.** A template referencing a `.Vars` key no layer defines fails instead of silently writing `<no value>` into the target. This includes `{{ if .Vars.optional }}` on an undeclared key — declare the key (even as an empty string) in some layer to branch on it.
 - **Duplicate targets are an error.** Two entries resolving to the same target path — from different tools, or from one tool's `links` and `templates` — are rejected, naming both claimants.
 - **Nested targets are an error.** A target may not live under another managed target (e.g. `xdg:nvim` linked as a directory plus a template at `xdg:nvim/local.lua`): once the outer target is a symlink into your repo, the inner path would resolve inside the repo itself.
@@ -76,7 +77,7 @@ flowchart LR
 - **Per-field merge**: a later layer overrides only the fields it actually sets, leaving fields it leaves unset untouched from the earlier layer.
 - **`links` / `templates` / `depends_on` replace as a whole**: when a later layer sets one of these fields at all, it replaces the entire field (no per-key merging within a single field).
 - **`before` / `once` / `after` treat an empty string as "not set"**: a later layer can't explicitly clear a value set by an earlier layer.
-- **Legacy `enabled_tools` is ignored**: a leftover top-level `enabled_tools` key from before this field existed is silently ignored (not an error), so every tool falls back to its default of `enabled = true`. If you're migrating an old config, delete `enabled_tools` and move each tool's on/off state into its own `[tools.*]` block's `enabled` field.
+- **Legacy `enabled_tools` is ignored**: a leftover top-level `enabled_tools` key from before this field existed is ignored (the one unknown key that is not an error), so every tool falls back to its default of `enabled = true`. If you're migrating an old config, delete `enabled_tools` and move each tool's on/off state into its own `[tools.*]` block's `enabled` field.
 
 Use `enabled` to turn a tool on or off per layer without repeating its other fields — e.g. define a tool disabled by default in `ten.toml` and flip it on for one profile:
 
