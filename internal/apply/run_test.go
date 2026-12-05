@@ -36,7 +36,7 @@ func (f *fakeExecutor) Unlink(req apply.UnlinkRequest) (apply.UnlinkResult, erro
 	if f.UnlinkFunc != nil {
 		return f.UnlinkFunc(req)
 	}
-	return apply.UnlinkResult{Target: req.Target, Restored: req.BackupPath != ""}, nil
+	return apply.UnlinkResult{Target: req.Target, Restored: req.Resource.BackupPath != ""}, nil
 }
 
 func (f *fakeExecutor) RenderTemplate(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {

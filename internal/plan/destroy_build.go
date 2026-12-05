@@ -3,6 +3,8 @@ package plan
 import (
 	"sort"
 
+	"github.com/rinsyan0518/ten/internal/inspect"
+
 	"github.com/rinsyan0518/ten/internal/state"
 )
 
@@ -25,7 +27,7 @@ type DestroyPlan struct {
 // Each step's action — remove, restore, or skip with a reason — is
 // decided here against what is actually on disk, so a dry-run prints
 // exactly what a real run would do. Like Build, it only reads.
-func BuildDestroy(current state.State, ins Inspector) (DestroyPlan, error) {
+func BuildDestroy(current state.State, ins inspect.Inspector) (DestroyPlan, error) {
 	byTool := make(map[string][]string)
 	for target, res := range current.ManagedResources {
 		byTool[res.Tool] = append(byTool[res.Tool], target)

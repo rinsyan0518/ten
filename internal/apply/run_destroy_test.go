@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rinsyan0518/ten/internal/apply"
+	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/state"
 )
@@ -116,7 +117,7 @@ func TestBuildDestroy_OrdersToolsAndTargetsAlphabetically(t *testing.T) {
 		"/home/taro/.gitignore": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitignore"},
 		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},
 	}}
-	ins := &fakeInspectorFS{entries: map[string]plan.Entry{
+	ins := &fakeInspectorFS{entries: map[string]inspect.Entry{
 		"/home/taro/.zshrc":     {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/zsh/.zshrc"},
 		"/home/taro/.gitignore": {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/.gitignore"},
 		"/home/taro/.gitconfig": {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/.gitconfig"},
@@ -145,7 +146,7 @@ func TestBuildDestroy_PredictsSkipForDisownedSymlink(t *testing.T) {
 		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},
 	}}
 	// The user replaced ten's symlink with a real file.
-	ins := &fakeInspectorFS{entries: map[string]plan.Entry{
+	ins := &fakeInspectorFS{entries: map[string]inspect.Entry{
 		"/home/taro/.gitconfig": {Exists: true},
 	}}
 
@@ -164,11 +165,11 @@ func TestBuildDestroy_PredictsSkipForDisownedSymlink(t *testing.T) {
 
 // fakeInspectorFS mirrors the plan package's test fake for use here.
 type fakeInspectorFS struct {
-	entries map[string]plan.Entry
+	entries map[string]inspect.Entry
 	files   map[string][]byte
 }
 
-func (f *fakeInspectorFS) Inspect(path string) (plan.Entry, error) {
+func (f *fakeInspectorFS) Inspect(path string) (inspect.Entry, error) {
 	return f.entries[path], nil
 }
 

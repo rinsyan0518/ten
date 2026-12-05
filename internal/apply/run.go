@@ -86,14 +86,10 @@ func Execute(p ExecParams) (Result, state.State, error) {
 			_, _ = fmt.Fprintf(out, "warning: skipping prune of %s: %s\n", step.Target, step.SkipReason)
 			continue
 		}
-		res := p.Current.ManagedResources[step.Target]
 		result, err := p.Executor.Unlink(UnlinkRequest{
-			Target:      step.Target,
-			Type:        step.Type,
-			Source:      res.Source,
-			BackupPath:  step.BackupPath,
-			ContentHash: res.ContentHash,
-			BackupRoot:  p.BackupDir,
+			Target:     step.Target,
+			Resource:   p.Current.ManagedResources[step.Target],
+			BackupRoot: p.BackupDir,
 		})
 		if err != nil {
 			return Result{Prunes: prunes}, newState, fmt.Errorf("apply: prune %s: %w", step.Target, err)

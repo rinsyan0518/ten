@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rinsyan0518/ten/internal/apply"
+	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/pathresolve"
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/render"
@@ -56,7 +57,7 @@ func runApply(cmd *cobra.Command, dryRun bool) error {
 		Merged:    merged,
 		Current:   current,
 		Env:       env,
-		Inspector: apply.NewOSInspector(),
+		Inspector: inspect.OS(),
 	})
 	if err != nil {
 		return fmt.Errorf("apply: %w", err)

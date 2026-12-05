@@ -6,6 +6,7 @@ import (
 
 	"github.com/rinsyan0518/ten/internal/config"
 	"github.com/rinsyan0518/ten/internal/graph"
+	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/pathresolve"
 	"github.com/rinsyan0518/ten/internal/state"
 )
@@ -32,24 +33,6 @@ const (
 	// resource with something of their own; SkipReason says why.
 	ActionSkip Action = "skip"
 )
-
-// Entry is what Inspector.Inspect saw at a path, without following
-// symlinks.
-type Entry struct {
-	Exists    bool
-	IsSymlink bool
-	IsRegular bool   // a regular file (not a symlink, directory, FIFO, socket, device)
-	LinkDest  string // symlink destination; meaningful only when IsSymlink
-}
-
-// Inspector is the read-only filesystem probe Build plans against. The
-// real implementation lstats and reads the disk; tests substitute a
-// fake. Build performs no writes through it — a plan is a prediction,
-// never a side effect.
-type Inspector interface {
-	Inspect(path string) (Entry, error)
-	ReadFile(path string) ([]byte, error)
-}
 
 // LinkStep is one planned symlink.
 type LinkStep struct {
@@ -110,7 +93,7 @@ type BuildParams struct {
 	Merged    config.Merged
 	Current   state.State
 	Env       pathresolve.Env
-	Inspector Inspector
+	Inspector inspect.Inspector
 }
 
 // Build computes the full plan for one apply run: dependency order via
@@ -190,7 +173,7 @@ func Build(p BuildParams) (Plan, error) {
 	return Plan{Prunes: prunes, Tools: tools}, nil
 }
 
-func planLink(d Target, ins Inspector) (LinkStep, error) {
+func planLink(d Target, ins inspect.Inspector) (LinkStep, error) {
 	entry, err := ins.Inspect(d.Target)
 	if err != nil {
 		return LinkStep{}, fmt.Errorf("inspect %s: %w", d.Target, err)
@@ -207,7 +190,7 @@ func planLink(d Target, ins Inspector) (LinkStep, error) {
 	return step, nil
 }
 
-func planTemplate(d Target, prev state.Resource, ins Inspector) (TemplateStep, error) {
+func planTemplate(d Target, prev state.Resource, ins inspect.Inspector) (TemplateStep, error) {
 	entry, err := ins.Inspect(d.Target)
 	if err != nil {
 		return TemplateStep{}, fmt.Errorf("inspect %s: %w", d.Target, err)
@@ -220,7 +203,7 @@ func planTemplate(d Target, prev state.Resource, ins Inspector) (TemplateStep, e
 	// Anything but ten's own unmodified output is backed up before writing.
 	step.Action = ActionReplace
 	if prev.Type == "template" {
-		reason, err := disowned(d.Target, prev, entry, ins)
+		reason, err := inspect.Disowned(ins, d.Target, entry, prev)
 		if err != nil {
 			return TemplateStep{}, err
 		}
@@ -231,7 +214,7 @@ func planTemplate(d Target, prev state.Resource, ins Inspector) (TemplateStep, e
 	return step, nil
 }
 
-func planPrune(target string, res state.Resource, ins Inspector) (PruneStep, error) {
+func planPrune(target string, res state.Resource, ins inspect.Inspector) (PruneStep, error) {
 	step := PruneStep{Target: target, Type: res.Type, BackupPath: res.BackupPath}
 
 	entry, err := ins.Inspect(target)
@@ -239,7 +222,7 @@ func planPrune(target string, res state.Resource, ins Inspector) (PruneStep, err
 		return PruneStep{}, fmt.Errorf("inspect %s: %w", target, err)
 	}
 	if entry.Exists {
-		reason, err := disowned(target, res, entry, ins)
+		reason, err := inspect.Disowned(ins, target, entry, res)
 		if err != nil {
 			return PruneStep{}, err
 		}
@@ -255,36 +238,4 @@ func planPrune(target string, res state.Resource, ins Inspector) (PruneStep, err
 	}
 	step.Action = ActionRemove
 	return step, nil
-}
-
-// disowned returns why the existing target is no longer the resource ten
-// recorded in res, or "" if it still is. It mirrors apply.Unlink's check.
-func disowned(target string, res state.Resource, entry Entry, ins Inspector) (string, error) {
-	switch res.Type {
-	case "symlink":
-		if !entry.IsSymlink {
-			return "no longer a symlink created by ten", nil
-		}
-		if !pathresolve.EqualPaths(entry.LinkDest, res.Source) {
-			return fmt.Sprintf("symlink now points at %s, not %s", entry.LinkDest, res.Source), nil
-		}
-	case "template":
-		// Checked before reading: reading a FIFO would block forever.
-		if !entry.IsRegular {
-			return "no longer a regular file written by ten", nil
-		}
-		if res.ContentHash == "" {
-			return "", nil
-		}
-		content, err := ins.ReadFile(target)
-		if err != nil {
-			return "", fmt.Errorf("read %s: %w", target, err)
-		}
-		if state.HashContent(content) != res.ContentHash {
-			return "content changed since ten wrote it", nil
-		}
-	default:
-		return fmt.Sprintf("unknown resource type %q in state", res.Type), nil
-	}
-	return "", nil
 }

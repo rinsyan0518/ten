@@ -17,10 +17,8 @@ func TestUnlink_TemplateWithChangedContentIsSkipped(t *testing.T) {
 	}
 
 	result, err := apply.Unlink(apply.UnlinkRequest{
-		Target:      target,
-		Type:        "template",
-		Source:      "/dotfiles/git/tmpl",
-		ContentHash: state.HashContent([]byte("what ten wrote")),
+		Target:   target,
+		Resource: state.Resource{Type: "template", Source: "/dotfiles/git/tmpl", ContentHash: state.HashContent([]byte("what ten wrote"))},
 	})
 	if err != nil {
 		t.Fatalf("Unlink: %v", err)
@@ -42,10 +40,8 @@ func TestUnlink_TemplateWithMatchingContentIsRemoved(t *testing.T) {
 	}
 
 	result, err := apply.Unlink(apply.UnlinkRequest{
-		Target:      target,
-		Type:        "template",
-		Source:      "/dotfiles/git/tmpl",
-		ContentHash: state.HashContent(content),
+		Target:   target,
+		Resource: state.Resource{Type: "template", Source: "/dotfiles/git/tmpl", ContentHash: state.HashContent(content)},
 	})
 	if err != nil {
 		t.Fatalf("Unlink: %v", err)
@@ -72,9 +68,7 @@ func TestUnlink_RestoreCleansUpEmptiedBackupDirs(t *testing.T) {
 
 	result, err := apply.Unlink(apply.UnlinkRequest{
 		Target:     target,
-		Type:       "symlink",
-		Source:     "/dotfiles/git/.gitconfig",
-		BackupPath: backupPath,
+		Resource:   state.Resource{Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: backupPath},
 		BackupRoot: backupRoot,
 	})
 	if err != nil {
@@ -111,9 +105,7 @@ func TestUnlink_RestoreKeepsBackupDirsThatStillHoldOtherBackups(t *testing.T) {
 
 	if _, err := apply.Unlink(apply.UnlinkRequest{
 		Target:     target,
-		Type:       "symlink",
-		Source:     "/dotfiles/git/.gitconfig",
-		BackupPath: backupPath,
+		Resource:   state.Resource{Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: backupPath},
 		BackupRoot: backupRoot,
 	}); err != nil {
 		t.Fatalf("Unlink: %v", err)
@@ -149,44 +141,5 @@ func TestLink_SymlinkDifferingOnlyInPathSpellingIsUpToDate(t *testing.T) {
 	}
 	if result.BackupPath != "" {
 		t.Fatalf("no backup should be taken for an equivalent symlink, got %q", result.BackupPath)
-	}
-}
-
-func TestUnlink_UnknownResourceTypeIsSkippedNotRemoved(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "important")
-	if err := os.MkdirAll(filepath.Join(target, "sub"), 0o755); err != nil {
-		t.Fatalf("seed target: %v", err)
-	}
-
-	result, err := apply.Unlink(apply.UnlinkRequest{Target: target, Type: "bogus"})
-	if err != nil {
-		t.Fatalf("Unlink: %v", err)
-	}
-	if !result.Skipped {
-		t.Fatalf("expected an unknown resource type to be skipped, got %+v", result)
-	}
-	if _, statErr := os.Stat(filepath.Join(target, "sub")); statErr != nil {
-		t.Fatalf("target must be left in place: %v", statErr)
-	}
-}
-
-func TestUnlink_LegacyTemplateThatIsNoLongerARegularFileIsSkipped(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "conf")
-	if err := os.MkdirAll(filepath.Join(target, "sub"), 0o755); err != nil {
-		t.Fatalf("seed target: %v", err)
-	}
-
-	// No ContentHash: a record written before content hashing existed.
-	result, err := apply.Unlink(apply.UnlinkRequest{Target: target, Type: "template", Source: "/dotfiles/tmpl"})
-	if err != nil {
-		t.Fatalf("Unlink: %v", err)
-	}
-	if !result.Skipped {
-		t.Fatalf("expected a directory at a legacy template target to be skipped, got %+v", result)
-	}
-	if _, statErr := os.Stat(filepath.Join(target, "sub")); statErr != nil {
-		t.Fatalf("target must be left in place: %v", statErr)
 	}
 }

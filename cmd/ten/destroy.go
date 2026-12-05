@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/rinsyan0518/ten/internal/apply"
+	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/pathresolve"
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/state"
@@ -37,7 +38,7 @@ func runDestroy(cmd *cobra.Command, dryRun bool) error {
 		return fmt.Errorf("destroy: %w", err)
 	}
 
-	dp, err := plan.BuildDestroy(st, apply.NewOSInspector())
+	dp, err := plan.BuildDestroy(st, inspect.OS())
 	if err != nil {
 		return fmt.Errorf("destroy: %w", err)
 	}
