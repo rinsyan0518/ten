@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"time"
@@ -54,6 +55,16 @@ type State struct {
 	Profile          string              `json:"profile,omitempty"`
 	LastApplied      time.Time           `json:"last_applied"`
 	ManagedResources map[string]Resource `json:"managed_resources"`
+}
+
+// Clone returns a copy of s whose ManagedResources can be changed
+// without affecting s.
+func (s State) Clone() State {
+	s.ManagedResources = maps.Clone(s.ManagedResources)
+	if s.ManagedResources == nil {
+		s.ManagedResources = map[string]Resource{}
+	}
+	return s
 }
 
 // Load reads and parses the state file at path. If the file does not

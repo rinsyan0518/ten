@@ -3,7 +3,6 @@ package apply
 import (
 	"fmt"
 	"io"
-	"maps"
 
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/state"
@@ -64,21 +63,17 @@ type Result struct {
 // the Result and state.State reflecting everything it actually did, even
 // when it returns a non-nil error: the first failing step stops the run
 // (fail-fast), but everything before it is kept in both. Execute
-// performs no state I/O; the caller loads Current and saves the returned
-// state.State.
+// performs no state I/O; the caller saves the returned state.State, which
+// is Current with ManagedResources updated.
 func Execute(p ExecParams) (Result, state.State, error) {
 	out := p.Out
 	if out == nil {
 		out = io.Discard
 	}
 
-	// Seed the new state from every currently tracked resource, so anything
-	// this run never reaches — because an earlier tool or prune failed
-	// first — keeps its prior record instead of being silently dropped from
-	// tracking. Entries are removed only once their prune has actually
-	// succeeded, and desired entries are rewritten as they are applied.
-	newState := state.State{ManagedResources: make(map[string]state.Resource, len(p.Current.ManagedResources))}
-	maps.Copy(newState.ManagedResources, p.Current.ManagedResources)
+	// Start from the full current state so records this run never reaches
+	// (after an early failure) stay tracked.
+	newState := p.Current.Clone()
 
 	var prunes []PruneOutcome
 	for _, step := range p.Plan.Prunes {

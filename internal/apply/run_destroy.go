@@ -3,7 +3,6 @@ package apply
 import (
 	"fmt"
 	"io"
-	"maps"
 
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/state"
@@ -47,16 +46,15 @@ type DestroyResult struct {
 // always returns the DestroyResult and state.State reflecting everything
 // actually removed or restored so far, even when it returns a non-nil
 // error (fail-fast). ExecuteDestroy performs no state I/O; the caller
-// loads Current and saves the returned state.State. It does not update
-// state.State.LastApplied.
+// saves the returned state.State, which is Current with ManagedResources
+// updated.
 func ExecuteDestroy(p DestroyExecParams) (DestroyResult, state.State, error) {
 	out := p.Out
 	if out == nil {
 		out = io.Discard
 	}
 
-	remaining := state.State{LastApplied: p.Current.LastApplied, ManagedResources: make(map[string]state.Resource, len(p.Current.ManagedResources))}
-	maps.Copy(remaining.ManagedResources, p.Current.ManagedResources)
+	remaining := p.Current.Clone()
 
 	var outcomes []DestroyOutcome
 	for _, tp := range p.Plan.Tools {
