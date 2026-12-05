@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -32,4 +33,47 @@ func LoadFile(path string) (file File, ok bool, err error) {
 		return File{}, false, fmt.Errorf("%s: unknown keys: %s", path, strings.Join(unknown, ", "))
 	}
 	return file, true, nil
+}
+
+// Load reads ten.toml, ten.<profile>.toml and ten.local.toml from root and
+// merges them. It errors when root is not a directory or holds neither
+// ten.toml nor ten.<profile>.toml: an accidentally empty desired state
+// would otherwise prune everything ten manages.
+func Load(root, profile string) (Merged, error) {
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		return Merged{}, fmt.Errorf("dotfiles_root %s is not an existing directory", root)
+	}
+
+	base, repoFound, err := LoadFile(filepath.Join(root, "ten.toml"))
+	if err != nil {
+		return Merged{}, err
+	}
+	var profileFile *File
+	if profile != "" {
+		f, ok, err := LoadFile(filepath.Join(root, "ten."+profile+".toml"))
+		if err != nil {
+			return Merged{}, err
+		}
+		if ok {
+			profileFile, repoFound = &f, true
+		}
+	}
+	if !repoFound {
+		return Merged{}, fmt.Errorf("no ten.toml or ten.<profile>.toml found under %s", root)
+	}
+	local, ok, err := LoadFile(filepath.Join(root, "ten.local.toml"))
+	if err != nil {
+		return Merged{}, err
+	}
+	var localFile *File
+	if ok {
+		localFile = &local
+	}
+
+	merged, err := Merge(base, profileFile, localFile)
+	if err != nil {
+		return Merged{}, err
+	}
+	merged.DotfilesRoot = root
+	return merged, nil
 }

@@ -224,3 +224,52 @@ func TestLoadFile_UnknownKeys(t *testing.T) {
 		}
 	})
 }
+
+func TestLoad(t *testing.T) {
+	t.Run("given base, profile and local files, it merges them in that order", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "ten.toml"), "[vars]\nk = \"base\"\n[tools.git]\nbefore = \"b\"\n")
+		writeFile(t, filepath.Join(root, "ten.work.toml"), "[vars]\nk = \"work\"\n")
+		writeFile(t, filepath.Join(root, "ten.local.toml"), "[tools.git]\nafter = \"a\"\n")
+
+		got, err := Load(root, "work")
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if got.DotfilesRoot != root || got.Vars["k"] != "work" || got.Tools["git"].Before != "b" || got.Tools["git"].After != "a" {
+			t.Fatalf("unexpected merge: %+v", got)
+		}
+	})
+
+	t.Run("given only a profile file, it loads", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "ten.work.toml"), "[tools.git]\nbefore = \"b\"\n")
+
+		if _, err := Load(root, "work"); err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+	})
+
+	t.Run("given only ten.local.toml, it refuses to load an empty repo config", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "ten.local.toml"), "[vars]\nk = \"v\"\n")
+
+		if _, err := Load(root, ""); err == nil || !strings.Contains(err.Error(), "no ten.toml") {
+			t.Fatalf("want missing repo config error, got %v", err)
+		}
+	})
+
+	t.Run("given a root that does not exist, it fails", func(t *testing.T) {
+		if _, err := Load(filepath.Join(t.TempDir(), "gone"), ""); err == nil || !strings.Contains(err.Error(), "not an existing directory") {
+			t.Fatalf("want missing root error, got %v", err)
+		}
+	})
+
+	t.Run("given a root that is a file, it fails", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "file")
+		writeFile(t, root, "")
+		if _, err := Load(root, ""); err == nil || !strings.Contains(err.Error(), "not an existing directory") {
+			t.Fatalf("want not-a-directory error, got %v", err)
+		}
+	})
+}

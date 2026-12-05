@@ -28,10 +28,8 @@ type File struct {
 	Tools map[string]Tool   `toml:"tools"`
 }
 
-// Merged is the fully resolved configuration used by the rest of the
-// pipeline (graph, plan, apply). DotfilesRoot is set by the caller of
-// Merge (cmd/ten's loadMerged) from state.State.DotfilesRoot, not by
-// Merge itself — File no longer carries a dotfiles_root field.
+// Merged is the fully resolved configuration. Load sets DotfilesRoot;
+// Merge leaves it empty.
 type Merged struct {
 	DotfilesRoot string
 	Vars         map[string]string

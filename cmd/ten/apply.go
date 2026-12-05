@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/rinsyan0518/ten/internal/apply"
+	"github.com/rinsyan0518/ten/internal/config"
 	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/pathresolve"
 	"github.com/rinsyan0518/ten/internal/plan"
@@ -45,12 +46,9 @@ func runApply(cmd *cobra.Command, dryRun bool) error {
 		return fmt.Errorf("apply: %w", err)
 	}
 
-	merged, repoFound, err := loadMerged(current.DotfilesRoot, current.Profile)
+	merged, err := config.Load(current.DotfilesRoot, current.Profile)
 	if err != nil {
 		return fmt.Errorf("apply: load config: %w", err)
-	}
-	if err := checkDesiredState(merged, repoFound); err != nil {
-		return fmt.Errorf("apply: %w", err)
 	}
 
 	pl, err := plan.Build(plan.BuildParams{
