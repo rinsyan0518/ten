@@ -39,6 +39,11 @@ type LinkStep struct {
 	Target string
 	Source string
 	Action Action // create | replace | noop
+	// Prev is the target's record in the current state (zero if untracked).
+	Prev state.Resource
+	// ArmsOnce reports that this target arms its tool's once hook: it is
+	// untracked, or a previous once for it never completed.
+	ArmsOnce bool
 }
 
 // TemplateStep is one planned template render. Rendering itself happens
@@ -48,16 +53,17 @@ type LinkStep struct {
 // for a template; execution reports one when the rendered output turns
 // out identical to what is on disk.
 type TemplateStep struct {
-	Target string
-	Source string
-	Action Action // create | replace | update
+	Target   string
+	Source   string
+	Action   Action // create | replace | update
+	Prev     state.Resource
+	ArmsOnce bool
 }
 
 // PruneStep is one resource leaving ten's control this run.
 type PruneStep struct {
 	Target     string
-	Type       string // "symlink" | "template"
-	BackupPath string
+	Resource   state.Resource
 	Action     Action // remove | restore | skip
 	SkipReason string
 }
@@ -143,21 +149,23 @@ func Build(p BuildParams) (Plan, error) {
 
 		newlyManaged := false
 		for _, d := range byTool[name] {
-			if res, tracked := p.Current.ManagedResources[d.Target]; !tracked || res.OncePending {
-				newlyManaged = true
-			}
+			prev, tracked := p.Current.ManagedResources[d.Target]
+			armsOnce := !tracked || prev.OncePending
+			newlyManaged = newlyManaged || armsOnce
 			switch d.Kind {
 			case "symlink":
 				step, err := planLink(d, p.Inspector)
 				if err != nil {
 					return Plan{}, fmt.Errorf("tool %s: %w", name, err)
 				}
+				step.Prev, step.ArmsOnce = prev, armsOnce
 				tp.Links = append(tp.Links, step)
 			case "template":
-				step, err := planTemplate(d, p.Current.ManagedResources[d.Target], p.Inspector)
+				step, err := planTemplate(d, prev, p.Inspector)
 				if err != nil {
 					return Plan{}, fmt.Errorf("tool %s: %w", name, err)
 				}
+				step.Prev, step.ArmsOnce = prev, armsOnce
 				tp.Templates = append(tp.Templates, step)
 			}
 		}
@@ -215,7 +223,7 @@ func planTemplate(d Target, prev state.Resource, ins inspect.Inspector) (Templat
 }
 
 func planPrune(target string, res state.Resource, ins inspect.Inspector) (PruneStep, error) {
-	step := PruneStep{Target: target, Type: res.Type, BackupPath: res.BackupPath}
+	step := PruneStep{Target: target, Resource: res}
 
 	entry, err := ins.Inspect(target)
 	if err != nil {

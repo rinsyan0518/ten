@@ -14,11 +14,11 @@ import (
 func TestExecuteDestroy_RemovesInPlanOrderAndClearsState(t *testing.T) {
 	dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{
 		{Tool: "git", Steps: []plan.PruneStep{
-			{Target: "/home/taro/.gitconfig", Type: "symlink", Action: plan.ActionRemove},
-			{Target: "/home/taro/.gitignore", Type: "symlink", Action: plan.ActionRemove},
+			{Target: "/home/taro/.gitconfig", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
+			{Target: "/home/taro/.gitignore", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
 		}},
 		{Tool: "zsh", Steps: []plan.PruneStep{
-			{Target: "/home/taro/.zshrc", Type: "symlink", Action: plan.ActionRemove},
+			{Target: "/home/taro/.zshrc", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
 		}},
 	}}
 	current := state.State{ManagedResources: map[string]state.Resource{
@@ -47,8 +47,8 @@ func TestExecuteDestroy_RemovesInPlanOrderAndClearsState(t *testing.T) {
 
 func TestExecuteDestroy_StopsOnUnlinkFailureAndKeepsPartialResult(t *testing.T) {
 	dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{
-		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Type: "symlink", Action: plan.ActionRemove}}},
-		{Tool: "nvim", Steps: []plan.PruneStep{{Target: "/home/taro/.config/nvim", Type: "symlink", Action: plan.ActionRemove}}},
+		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove}}},
+		{Tool: "nvim", Steps: []plan.PruneStep{{Target: "/home/taro/.config/nvim", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove}}},
 	}}
 	current := state.State{ManagedResources: map[string]state.Resource{
 		"/home/taro/.gitconfig":   {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},
@@ -83,7 +83,7 @@ func TestExecuteDestroy_StopsOnUnlinkFailureAndKeepsPartialResult(t *testing.T) 
 
 func TestExecuteDestroy_SkipStepIsWarnedAndKeptInState(t *testing.T) {
 	dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{
-		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Type: "symlink", Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"}}},
+		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"}}},
 	}}
 	current := state.State{ManagedResources: map[string]state.Resource{
 		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},

@@ -22,9 +22,8 @@ type DestroyExecParams struct {
 // DestroyEntry is one resource destroy took back out of ten's control,
 // plus the state record needed to describe what happened to it.
 type DestroyEntry struct {
-	Result     UnlinkResult
-	Type       string
-	BackupPath string
+	Result   UnlinkResult
+	Resource state.Resource
 }
 
 // DestroyOutcome groups one tool's destroyed resources, mirroring
@@ -64,11 +63,7 @@ func ExecuteDestroy(p DestroyExecParams) (DestroyResult, state.State, error) {
 				_, _ = fmt.Fprintf(out, "warning: skipping %s: %s\n", step.Target, step.SkipReason)
 				continue
 			}
-			result, err := p.Executor.Unlink(UnlinkRequest{
-				Target:     step.Target,
-				Resource:   p.Current.ManagedResources[step.Target],
-				BackupRoot: p.BackupDir,
-			})
+			result, err := p.Executor.Unlink(UnlinkRequest{Target: step.Target, Resource: step.Resource, BackupRoot: p.BackupDir})
 			if err != nil {
 				if len(outcome.Entries) > 0 {
 					outcomes = append(outcomes, outcome)
@@ -82,7 +77,7 @@ func ExecuteDestroy(p DestroyExecParams) (DestroyResult, state.State, error) {
 				continue
 			}
 			delete(remaining.ManagedResources, step.Target)
-			outcome.Entries = append(outcome.Entries, DestroyEntry{Result: result, Type: step.Type, BackupPath: step.BackupPath})
+			outcome.Entries = append(outcome.Entries, DestroyEntry{Result: result, Resource: step.Resource})
 		}
 		if len(outcome.Entries) > 0 {
 			outcomes = append(outcomes, outcome)

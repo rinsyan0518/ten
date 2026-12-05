@@ -44,7 +44,7 @@ func TestExecutors_CarryTheWholeCurrentState(t *testing.T) {
 	})
 
 	t.Run("given a destroy run, the remaining state keeps dotfiles_root, profile and last_applied", func(t *testing.T) {
-		dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{{Tool: "git", Steps: []plan.PruneStep{{Target: target, Type: "symlink", Action: plan.ActionRemove}}}}}
+		dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{{Tool: "git", Steps: []plan.PruneStep{{Target: target, Resource: current.ManagedResources[target], Action: plan.ActionRemove}}}}}
 
 		_, remaining, err := apply.ExecuteDestroy(apply.DestroyExecParams{Plan: dp, Current: current, Executor: apply.NewOSExecutor()})
 		if err != nil {

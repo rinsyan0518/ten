@@ -6,6 +6,7 @@ import (
 
 	"github.com/rinsyan0518/ten/internal/apply"
 	"github.com/rinsyan0518/ten/internal/plan"
+	"github.com/rinsyan0518/ten/internal/state"
 )
 
 // formatPlan renders a plan.Build plan for --dry-run: nothing has been
@@ -131,7 +132,7 @@ func formatApplyPlan(result apply.Result) string {
 	if len(result.Prunes) > 0 {
 		b.WriteString("Prune:\n")
 		for _, p := range result.Prunes {
-			b.WriteString(unlinkLine(p.Result, p.Type, p.BackupPath, ""))
+			b.WriteString(unlinkLine(p.Result, p.Resource, ""))
 		}
 	}
 	return b.String()
@@ -179,7 +180,7 @@ func formatDestroyPlan(result apply.DestroyResult) string {
 	for _, o := range result.Outcomes {
 		fmt.Fprintf(&b, "  %s\n", o.Tool)
 		for _, e := range o.Entries {
-			b.WriteString(unlinkLine(e.Result, e.Type, e.BackupPath, ""))
+			b.WriteString(unlinkLine(e.Result, e.Resource, ""))
 		}
 		b.WriteString("\n")
 	}
@@ -191,11 +192,11 @@ func formatDestroyPlan(result apply.DestroyResult) string {
 func pruneStepLine(s plan.PruneStep, suffix string) string {
 	switch s.Action {
 	case plan.ActionRestore:
-		return fmt.Sprintf("    + restore backup%s    %s <- %s\n", suffix, s.Target, s.BackupPath)
+		return fmt.Sprintf("    + restore backup%s    %s <- %s\n", suffix, s.Target, s.Resource.BackupPath)
 	case plan.ActionSkip:
 		return fmt.Sprintf("    ! skip    %s (%s)\n", s.Target, s.SkipReason)
 	default:
-		kind := s.Type
+		kind := s.Resource.Type
 		if kind == "" {
 			kind = "resource"
 		}
@@ -206,11 +207,11 @@ func pruneStepLine(s plan.PruneStep, suffix string) string {
 // unlinkLine renders one resource that left ten's control, in the format
 // shared by destroy's receipt and apply's Prune section: a restore names
 // the backup it comes from, a removal names the resource type.
-func unlinkLine(r apply.UnlinkResult, resType, backupPath, suffix string) string {
+func unlinkLine(r apply.UnlinkResult, res state.Resource, suffix string) string {
 	if r.Restored {
-		return fmt.Sprintf("    + restore backup%s    %s <- %s\n", suffix, r.Target, backupPath)
+		return fmt.Sprintf("    + restore backup%s    %s <- %s\n", suffix, r.Target, res.BackupPath)
 	}
-	kind := resType
+	kind := res.Type
 	if kind == "" {
 		kind = "resource"
 	}
