@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/rinsyan0518/ten/internal/render"
 	"github.com/rinsyan0518/ten/internal/state"
@@ -66,12 +65,8 @@ func RenderTemplate(target, source string, vars map[string]string, ten SystemInf
 	var backupPath string
 	switch {
 	case backup && exists:
-		backupPath = filepath.Join(backupDir, time.Now().Format("20060102_150405"), stripLeadingSlash(target))
-		if err := os.MkdirAll(filepath.Dir(backupPath), 0o755); err != nil {
-			return TemplateResult{}, fmt.Errorf("apply: mkdir backup dir for %s: %w", target, err)
-		}
-		if err := os.Rename(target, backupPath); err != nil {
-			return TemplateResult{}, fmt.Errorf("apply: backup %s: %w", target, err)
+		if backupPath, err = moveToBackup(target, backupDir); err != nil {
+			return TemplateResult{}, err
 		}
 	case !backup && exists && info.Mode().IsRegular():
 		// Overwriting ten's own previous output: compare first so an

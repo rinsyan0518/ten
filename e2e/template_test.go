@@ -144,7 +144,6 @@ templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
 	}
 
 	// And the output was then edited and re-rendered with a second backup
-	sb.Exec(t, "sleep 1")
 	sb.WriteFile(t, home+"/.gitconfig.local", "hand edited\n")
 	if out, code := sb.Run(t, home, "apply"); code != 0 {
 		t.Fatalf("second apply failed (exit %d): %s", code, out)

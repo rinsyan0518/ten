@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/rinsyan0518/ten/internal/pathresolve"
-	"time"
 )
 
 // LinkResult describes the outcome of applying a single symlink target.
@@ -62,12 +61,9 @@ func createLink(target, source string) (LinkResult, error) {
 }
 
 func backupThenLink(target, source, backupDir string) (LinkResult, error) {
-	backupPath := filepath.Join(backupDir, time.Now().Format("20060102_150405"), stripLeadingSlash(target))
-	if err := os.MkdirAll(filepath.Dir(backupPath), 0o755); err != nil {
-		return LinkResult{}, fmt.Errorf("apply: mkdir backup dir for %s: %w", target, err)
-	}
-	if err := os.Rename(target, backupPath); err != nil {
-		return LinkResult{}, fmt.Errorf("apply: backup %s: %w", target, err)
+	backupPath, err := moveToBackup(target, backupDir)
+	if err != nil {
+		return LinkResult{}, err
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return LinkResult{}, fmt.Errorf("apply: mkdir for %s: %w", target, err)
@@ -76,12 +72,4 @@ func backupThenLink(target, source, backupDir string) (LinkResult, error) {
 		return LinkResult{}, fmt.Errorf("apply: symlink %s -> %s: %w", target, source, err)
 	}
 	return LinkResult{Target: target, Source: source, BackupPath: backupPath}, nil
-}
-
-func stripLeadingSlash(p string) string {
-	clean := filepath.Clean(p)
-	if len(clean) > 0 && clean[0] == '/' {
-		return clean[1:]
-	}
-	return clean
 }
