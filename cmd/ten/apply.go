@@ -48,7 +48,7 @@ func runApply(cmd *cobra.Command, dryRun bool) error {
 
 	merged, err := config.Load(current.DotfilesRoot, current.Profile)
 	if err != nil {
-		return fmt.Errorf("apply: load config: %w", err)
+		return fmt.Errorf("apply: %w", err)
 	}
 
 	pl, err := plan.Build(plan.BuildParams{

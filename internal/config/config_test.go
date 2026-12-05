@@ -238,6 +238,15 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
+	t.Run("given a broken ten.local.toml and no repo config, it reports the broken file first", func(t *testing.T) {
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "ten.local.toml"), "not = [valid\n")
+
+		if _, err := Load(root, ""); err == nil || !strings.HasPrefix(err.Error(), "load config: ") {
+			t.Fatalf("want a load config error, got %v", err)
+		}
+	})
+
 	t.Run("given a root that does not exist, it fails", func(t *testing.T) {
 		if _, err := Load(filepath.Join(t.TempDir(), "gone"), ""); err == nil || !strings.Contains(err.Error(), "not an existing directory") {
 			t.Fatalf("want missing root error, got %v", err)

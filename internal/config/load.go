@@ -46,28 +46,28 @@ func Load(root, profile string) (Merged, error) {
 
 	base, repoFound, err := LoadFile(filepath.Join(root, "ten.toml"))
 	if err != nil {
-		return Merged{}, err
+		return Merged{}, fmt.Errorf("load config: %w", err)
 	}
 	var profileFile *File
 	if profile != "" {
 		f, ok, err := LoadFile(filepath.Join(root, "ten."+profile+".toml"))
 		if err != nil {
-			return Merged{}, err
+			return Merged{}, fmt.Errorf("load config: %w", err)
 		}
 		if ok {
 			profileFile, repoFound = &f, true
 		}
 	}
-	if !repoFound {
-		return Merged{}, fmt.Errorf("no ten.toml or ten.<profile>.toml found under %s", root)
-	}
 	local, ok, err := LoadFile(filepath.Join(root, "ten.local.toml"))
 	if err != nil {
-		return Merged{}, err
+		return Merged{}, fmt.Errorf("load config: %w", err)
 	}
 	var localFile *File
 	if ok {
 		localFile = &local
+	}
+	if !repoFound {
+		return Merged{}, fmt.Errorf("no ten.toml or ten.<profile>.toml found under %s", root)
 	}
 
 	merged := Merge(base, profileFile, localFile)
