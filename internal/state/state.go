@@ -5,17 +5,26 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"time"
 )
 
+// ResourceType is the kind of a managed resource.
+type ResourceType string
+
+const (
+	Symlink  ResourceType = "symlink"
+	Template ResourceType = "template"
+)
+
 // Resource is a single filesystem resource ten created and now manages.
 type Resource struct {
-	Tool       string `json:"tool"`
-	Type       string `json:"type"` // "symlink" | "template"
-	Source     string `json:"source"`
-	BackupPath string `json:"backup_path,omitempty"`
+	Tool       string       `json:"tool"`
+	Type       ResourceType `json:"type"`
+	Source     string       `json:"source"`
+	BackupPath string       `json:"backup_path,omitempty"`
 	// ContentHash is HashContent of the template output ten last wrote
 	// ("template" resources only). It lets destroy/prune verify the file
 	// is still ten's own before deleting it, the way a symlink's
@@ -54,6 +63,16 @@ type State struct {
 	Profile          string              `json:"profile,omitempty"`
 	LastApplied      time.Time           `json:"last_applied"`
 	ManagedResources map[string]Resource `json:"managed_resources"`
+}
+
+// Clone returns a copy of s whose ManagedResources can be changed
+// without affecting s.
+func (s State) Clone() State {
+	s.ManagedResources = maps.Clone(s.ManagedResources)
+	if s.ManagedResources == nil {
+		s.ManagedResources = map[string]Resource{}
+	}
+	return s
 }
 
 // Load reads and parses the state file at path. If the file does not

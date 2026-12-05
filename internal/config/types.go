@@ -19,6 +19,11 @@ type Tool struct {
 	After string `toml:"after"`
 }
 
+// IsEnabled reports whether the tool is enabled; unset means enabled.
+func (t Tool) IsEnabled() bool {
+	return t.Enabled == nil || *t.Enabled
+}
+
 // File is the parsed contents of any of ten.toml, ten.<profile>.toml, or
 // ten.local.toml — all three share the same schema. What distinguishes
 // them is layering order and location (ten.local.toml lives inside the
@@ -28,13 +33,10 @@ type File struct {
 	Tools map[string]Tool   `toml:"tools"`
 }
 
-// Merged is the fully resolved configuration used by the rest of the
-// pipeline (graph, plan, apply). DotfilesRoot is set by the caller of
-// Merge (cmd/ten's loadMerged) from state.State.DotfilesRoot, not by
-// Merge itself — File no longer carries a dotfiles_root field.
+// Merged is the fully resolved configuration. Load sets DotfilesRoot;
+// Merge leaves it empty.
 type Merged struct {
 	DotfilesRoot string
 	Vars         map[string]string
 	Tools        map[string]Tool
-	Enabled      map[string]bool
 }

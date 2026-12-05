@@ -3,7 +3,6 @@ package apply
 import (
 	"fmt"
 	"io"
-	"maps"
 
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/state"
@@ -23,9 +22,8 @@ type DestroyExecParams struct {
 // DestroyEntry is one resource destroy took back out of ten's control,
 // plus the state record needed to describe what happened to it.
 type DestroyEntry struct {
-	Result     UnlinkResult
-	Type       string
-	BackupPath string
+	Result   UnlinkResult
+	Resource state.Resource
 }
 
 // DestroyOutcome groups one tool's destroyed resources, mirroring
@@ -47,16 +45,15 @@ type DestroyResult struct {
 // always returns the DestroyResult and state.State reflecting everything
 // actually removed or restored so far, even when it returns a non-nil
 // error (fail-fast). ExecuteDestroy performs no state I/O; the caller
-// loads Current and saves the returned state.State. It does not update
-// state.State.LastApplied.
+// saves the returned state.State, which is Current with ManagedResources
+// updated.
 func ExecuteDestroy(p DestroyExecParams) (DestroyResult, state.State, error) {
 	out := p.Out
 	if out == nil {
 		out = io.Discard
 	}
 
-	remaining := state.State{LastApplied: p.Current.LastApplied, ManagedResources: make(map[string]state.Resource, len(p.Current.ManagedResources))}
-	maps.Copy(remaining.ManagedResources, p.Current.ManagedResources)
+	remaining := p.Current.Clone()
 
 	var outcomes []DestroyOutcome
 	for _, tp := range p.Plan.Tools {
@@ -66,15 +63,7 @@ func ExecuteDestroy(p DestroyExecParams) (DestroyResult, state.State, error) {
 				_, _ = fmt.Fprintf(out, "warning: skipping %s: %s\n", step.Target, step.SkipReason)
 				continue
 			}
-			res := p.Current.ManagedResources[step.Target]
-			result, err := p.Executor.Unlink(UnlinkRequest{
-				Target:      step.Target,
-				Type:        step.Type,
-				Source:      res.Source,
-				BackupPath:  step.BackupPath,
-				ContentHash: res.ContentHash,
-				BackupRoot:  p.BackupDir,
-			})
+			result, err := p.Executor.Unlink(UnlinkRequest{Target: step.Target, Resource: step.Resource, BackupRoot: p.BackupDir})
 			if err != nil {
 				if len(outcome.Entries) > 0 {
 					outcomes = append(outcomes, outcome)
@@ -88,7 +77,7 @@ func ExecuteDestroy(p DestroyExecParams) (DestroyResult, state.State, error) {
 				continue
 			}
 			delete(remaining.ManagedResources, step.Target)
-			outcome.Entries = append(outcome.Entries, DestroyEntry{Result: result, Type: step.Type, BackupPath: step.BackupPath})
+			outcome.Entries = append(outcome.Entries, DestroyEntry{Result: result, Resource: step.Resource})
 		}
 		if len(outcome.Entries) > 0 {
 			outcomes = append(outcomes, outcome)

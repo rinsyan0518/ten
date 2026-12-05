@@ -48,11 +48,7 @@ func mergeTool(base, override Tool) Tool {
 // variable key rather than per tool: a variable declared in a later
 // layer overrides only that one key, leaving variables declared solely
 // in earlier layers untouched.
-//
-// Each tool's Enabled field follows the same per-field rule as the rest
-// of Tool: nil means "not set in this layer," and a tool whose Enabled
-// is nil after all three layers are folded defaults to enabled (true).
-func Merge(base File, profile *File, local *File) (Merged, error) {
+func Merge(base File, profile *File, local *File) Merged {
 	tools := make(map[string]Tool)
 	for name, t := range base.Tools {
 		tools[name] = t
@@ -83,14 +79,5 @@ func Merge(base File, profile *File, local *File) (Merged, error) {
 		}
 	}
 
-	enabled := make(map[string]bool)
-	for name, t := range tools {
-		enabled[name] = t.Enabled == nil || *t.Enabled
-	}
-
-	return Merged{
-		Vars:    vars,
-		Tools:   tools,
-		Enabled: enabled,
-	}, nil
+	return Merged{Vars: vars, Tools: tools}
 }

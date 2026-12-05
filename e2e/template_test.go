@@ -95,6 +95,108 @@ templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
 	}
 }
 
+func TestApply_TemplateOutputEditedByTheUserIsBackedUpBeforeRerender(t *testing.T) {
+	sb := tencli.NewSandbox(t)
+	home := sb.Home()
+
+	// Given a rendered template whose output the user then edited
+	sb.Init(t, home, home+"/dotfiles")
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
+`)
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "rendered\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("first apply failed (exit %d): %s", code, out)
+	}
+	sb.WriteFile(t, home+"/.gitconfig.local", "hand edited\n")
+
+	// When apply runs again
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("second apply failed (exit %d): %s", code, out)
+	}
+
+	// Then the edit is kept as a backup and the output is re-rendered
+	findOut, _, _ := sb.Exec(t, "find "+home+"/.local/state/ten/backup -name .gitconfig.local")
+	backup := strings.TrimSpace(findOut)
+	if backup == "" || sb.ReadFile(t, backup) != "hand edited\n" {
+		t.Fatalf("expected the edited output to be backed up, find output: %q", findOut)
+	}
+	if got := sb.ReadFile(t, home+"/.gitconfig.local"); got != "rendered\n" {
+		t.Fatalf("unexpected content after re-render: %q", got)
+	}
+}
+
+func TestDestroy_RestoresThePreTenFileAfterEditedOutputWasBackedUp(t *testing.T) {
+	sb := tencli.NewSandbox(t)
+	home := sb.Home()
+
+	// Given a user file that ten replaced with template output
+	sb.Init(t, home, home+"/dotfiles")
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
+`)
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "rendered\n")
+	sb.WriteFile(t, home+"/.gitconfig.local", "original\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("first apply failed (exit %d): %s", code, out)
+	}
+
+	// And the output was then edited and re-rendered with a second backup
+	sb.WriteFile(t, home+"/.gitconfig.local", "hand edited\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("second apply failed (exit %d): %s", code, out)
+	}
+	findOut, _, _ := sb.Exec(t, "find "+home+"/.local/state/ten/backup -name .gitconfig.local | wc -l")
+	if strings.TrimSpace(findOut) != "2" {
+		t.Fatalf("expected two backups, got %q", findOut)
+	}
+
+	// When destroy runs
+	if out, code := sb.Run(t, home, "destroy"); code != 0 {
+		t.Fatalf("destroy failed (exit %d): %s", code, out)
+	}
+
+	// Then the file from before ten is restored
+	if got := sb.ReadFile(t, home+"/.gitconfig.local"); got != "original\n" {
+		t.Fatalf("expected the pre-ten file restored, got %q", got)
+	}
+}
+
+func TestApply_EditedOutputThatAlreadyMatchesTheRenderIsNotBackedUp(t *testing.T) {
+	sb := tencli.NewSandbox(t)
+	home := sb.Home()
+
+	// Given rendered output the user edited to exactly what the updated template renders
+	sb.Init(t, home, home+"/dotfiles")
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
+`)
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "v1\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("first apply failed (exit %d): %s", code, out)
+	}
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "v2\n")
+	sb.WriteFile(t, home+"/.gitconfig.local", "v2\n")
+
+	// When apply runs again
+	out, code := sb.Run(t, home, "apply")
+	if code != 0 {
+		t.Fatalf("second apply failed (exit %d): %s", code, out)
+	}
+
+	// Then it is reported up to date and nothing is backed up
+	if !strings.Contains(out, "template (up to date)") {
+		t.Fatalf("expected the template reported up to date, got: %s", out)
+	}
+	findOut, _, _ := sb.Exec(t, "find "+home+"/.local/state/ten/backup -type f 2>/dev/null")
+	if strings.TrimSpace(findOut) != "" {
+		t.Fatalf("expected no backup, found: %q", findOut)
+	}
+}
+
 func TestApply_RendersTemplateWithTenContext(t *testing.T) {
 	sb := tencli.NewSandbox(t)
 	home := sb.Home()

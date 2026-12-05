@@ -19,7 +19,7 @@ type fakeExecutor struct {
 	calls              []string
 	LinkFunc           func(target, source, backupDir string) (apply.LinkResult, error)
 	UnlinkFunc         func(req apply.UnlinkRequest) (apply.UnlinkResult, error)
-	RenderTemplateFunc func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error)
+	RenderTemplateFunc func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error)
 	RunHookFunc        func(cmdStr, dir string, out io.Writer) error
 }
 
@@ -36,13 +36,13 @@ func (f *fakeExecutor) Unlink(req apply.UnlinkRequest) (apply.UnlinkResult, erro
 	if f.UnlinkFunc != nil {
 		return f.UnlinkFunc(req)
 	}
-	return apply.UnlinkResult{Target: req.Target, Restored: req.BackupPath != ""}, nil
+	return apply.UnlinkResult{Target: req.Target, Restored: req.Resource.BackupPath != ""}, nil
 }
 
-func (f *fakeExecutor) RenderTemplate(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+func (f *fakeExecutor) RenderTemplate(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 	f.calls = append(f.calls, "template:"+target)
 	if f.RenderTemplateFunc != nil {
-		return f.RenderTemplateFunc(target, source, vars, ten, backupDir, backup)
+		return f.RenderTemplateFunc(target, source, vars, ten, backupDir, occupant)
 	}
 	return apply.TemplateResult{Target: target, Source: source}, nil
 }
@@ -146,7 +146,7 @@ func TestExecute_SetsTenToolPerToolWhenRenderingTemplates(t *testing.T) {
 	}
 	gotTools := map[string]string{}
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			gotTools[target] = ten.Tool
 			return apply.TemplateResult{Target: target, Source: source}, nil
 		},
@@ -171,7 +171,7 @@ func TestExecute_RecordsTemplateContentHashInState(t *testing.T) {
 		}},
 	}
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{Target: target, Source: source, ContentHash: "hash-of-render"}, nil
 		},
 	}
@@ -198,7 +198,7 @@ func TestExecute_RecordsExecutorReportedUpToDateTemplate(t *testing.T) {
 		"/home/taro/.gitconfig.local": {Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl"},
 	}}
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{Target: target, Source: source, Skipped: true}, nil
 		},
 	}
@@ -218,15 +218,14 @@ func TestExecute_RecordsExecutorReportedUpToDateTemplate(t *testing.T) {
 }
 
 func TestExecute_PreservesRecordedBackupPathOnReapply(t *testing.T) {
+	prev := state.Resource{Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/home/taro/.ten_backup/old/.gitconfig"}
 	pl := plan.Plan{
 		Tools: []plan.ToolPlan{{
 			Tool:  "git",
-			Links: []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionCreate}},
+			Links: []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionCreate, Prev: prev}},
 		}},
 	}
-	current := state.State{ManagedResources: map[string]state.Resource{
-		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/home/taro/.ten_backup/old/.gitconfig"},
-	}}
+	current := state.State{ManagedResources: map[string]state.Resource{"/home/taro/.gitconfig": prev}}
 
 	fx := &fakeExecutor{} // Link returns no BackupPath, like an idempotent re-link
 	_, newState, err := apply.Execute(apply.ExecParams{
@@ -270,7 +269,7 @@ func TestExecute_FailedOnceHookMarksTargetsPendingAndKeepsBackup(t *testing.T) {
 		Tools: []plan.ToolPlan{{
 			Tool: "git",
 			Links: []plan.LinkStep{
-				{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionReplace},
+				{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionReplace, ArmsOnce: true},
 			},
 			Once: "exit 1",
 		}},
@@ -309,16 +308,15 @@ func TestExecute_FailedOnceHookMarksTargetsPendingAndKeepsBackup(t *testing.T) {
 }
 
 func TestExecute_NoopLinkIsRecordedInStateAndClearsOncePending(t *testing.T) {
+	prev := state.Resource{Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/b/1/home/taro/.gitconfig", OncePending: true}
 	pl := plan.Plan{
 		Tools: []plan.ToolPlan{{
 			Tool:  "git",
-			Links: []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionNoop}},
+			Links: []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionNoop, Prev: prev, ArmsOnce: true}},
 			Once:  "echo setup",
 		}},
 	}
-	current := state.State{ManagedResources: map[string]state.Resource{
-		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/b/1/home/taro/.gitconfig", OncePending: true},
-	}}
+	current := state.State{ManagedResources: map[string]state.Resource{"/home/taro/.gitconfig": prev}}
 	_, newState, err := apply.Execute(apply.ExecParams{
 		Plan: pl, Current: current, BackupDir: "/b", Out: io.Discard, Executor: &fakeExecutor{},
 	})
@@ -356,8 +354,8 @@ func TestExecute_FailedOnceHookKeepsPreviouslyTrackedTargets(t *testing.T) {
 		Tools: []plan.ToolPlan{{
 			Tool: "git",
 			Links: []plan.LinkStep{
-				{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionNoop},
-				{Target: "/home/taro/.gitignore", Source: "/dotfiles/git/.gitignore", Action: plan.ActionCreate},
+				{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionNoop, Prev: state.Resource{Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"}},
+				{Target: "/home/taro/.gitignore", Source: "/dotfiles/git/.gitignore", Action: plan.ActionCreate, ArmsOnce: true},
 			},
 			Once: "exit 1",
 		}},
@@ -394,7 +392,7 @@ func TestExecute_FailedOnceHookKeepsPreviouslyTrackedTargets(t *testing.T) {
 
 func TestExecute_ExecutesPrunesBeforeToolsAndUpdatesState(t *testing.T) {
 	pl := plan.Plan{
-		Prunes: []plan.PruneStep{{Target: "/home/taro/.config/old", Type: "symlink", Action: plan.ActionRemove}},
+		Prunes: []plan.PruneStep{{Target: "/home/taro/.config/old", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove}},
 		Tools: []plan.ToolPlan{{
 			Tool:  "git",
 			Links: []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionCreate}},
@@ -434,7 +432,7 @@ func TestExecute_ExecutesPrunesBeforeToolsAndUpdatesState(t *testing.T) {
 
 func TestExecute_SkipStepIsWarnedAndKeptInState(t *testing.T) {
 	pl := plan.Plan{
-		Prunes: []plan.PruneStep{{Target: "/home/taro/.config/old", Type: "symlink", Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"}},
+		Prunes: []plan.PruneStep{{Target: "/home/taro/.config/old", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"}},
 	}
 	current := state.State{ManagedResources: map[string]state.Resource{
 		"/home/taro/.config/old": {Tool: "old", Type: "symlink", Source: "/dotfiles/old/x"},
@@ -507,14 +505,14 @@ func TestExecute_StepFailureBeforeArmedOnceMarksTargetsPending(t *testing.T) {
 	pl := plan.Plan{
 		Tools: []plan.ToolPlan{{
 			Tool:      "git",
-			Links:     []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionCreate}},
-			Templates: []plan.TemplateStep{{Target: "/home/taro/.gitconfig.local", Source: "/dotfiles/git/local.tmpl", Action: plan.ActionCreate}},
+			Links:     []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionCreate, ArmsOnce: true}},
+			Templates: []plan.TemplateStep{{Target: "/home/taro/.gitconfig.local", Source: "/dotfiles/git/local.tmpl", Action: plan.ActionCreate, ArmsOnce: true}},
 			Once:      "echo setup",
 		}},
 	}
 	renderErr := errors.New("render failed")
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{}, renderErr
 		},
 	}
@@ -542,21 +540,20 @@ func TestExecute_StepFailureKeepsOncePendingOnRewrittenRecords(t *testing.T) {
 	// Both targets are pending from an earlier failed once. This run
 	// rewrites the link's record, then the template fails before once:
 	// the rewritten link record must stay pending.
+	link := state.Resource{Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/b/1/home/taro/.gitconfig", OncePending: true}
+	tmpl := state.Resource{Tool: "git", Type: "template", Source: "/dotfiles/git/local.tmpl", OncePending: true}
 	pl := plan.Plan{
 		Tools: []plan.ToolPlan{{
 			Tool:      "git",
-			Links:     []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionNoop}},
-			Templates: []plan.TemplateStep{{Target: "/home/taro/.gitconfig.local", Source: "/dotfiles/git/local.tmpl", Action: plan.ActionUpdate}},
+			Links:     []plan.LinkStep{{Target: "/home/taro/.gitconfig", Source: "/dotfiles/git/.gitconfig", Action: plan.ActionNoop, Prev: link, ArmsOnce: true}},
+			Templates: []plan.TemplateStep{{Target: "/home/taro/.gitconfig.local", Source: "/dotfiles/git/local.tmpl", Action: plan.ActionUpdate, Prev: tmpl, ArmsOnce: true}},
 			Once:      "echo setup",
 		}},
 	}
-	current := state.State{ManagedResources: map[string]state.Resource{
-		"/home/taro/.gitconfig":       {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/b/1/home/taro/.gitconfig", OncePending: true},
-		"/home/taro/.gitconfig.local": {Tool: "git", Type: "template", Source: "/dotfiles/git/local.tmpl", OncePending: true},
-	}}
+	current := state.State{ManagedResources: map[string]state.Resource{"/home/taro/.gitconfig": link, "/home/taro/.gitconfig.local": tmpl}}
 	renderErr := errors.New("render failed")
 	fx := &fakeExecutor{
-		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, backup bool) (apply.TemplateResult, error) {
+		RenderTemplateFunc: func(target, source string, vars map[string]string, ten apply.SystemInfo, backupDir string, occupant apply.Occupant) (apply.TemplateResult, error) {
 			return apply.TemplateResult{}, renderErr
 		},
 	}

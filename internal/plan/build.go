@@ -6,6 +6,7 @@ import (
 
 	"github.com/rinsyan0518/ten/internal/config"
 	"github.com/rinsyan0518/ten/internal/graph"
+	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/pathresolve"
 	"github.com/rinsyan0518/ten/internal/state"
 )
@@ -33,29 +34,16 @@ const (
 	ActionSkip Action = "skip"
 )
 
-// Entry is what Inspector.Inspect saw at a path, without following
-// symlinks.
-type Entry struct {
-	Exists    bool
-	IsSymlink bool
-	IsRegular bool   // a regular file (not a symlink, directory, FIFO, socket, device)
-	LinkDest  string // symlink destination; meaningful only when IsSymlink
-}
-
-// Inspector is the read-only filesystem probe Build plans against. The
-// real implementation lstats and reads the disk; tests substitute a
-// fake. Build performs no writes through it — a plan is a prediction,
-// never a side effect.
-type Inspector interface {
-	Inspect(path string) (Entry, error)
-	ReadFile(path string) ([]byte, error)
-}
-
 // LinkStep is one planned symlink.
 type LinkStep struct {
 	Target string
 	Source string
 	Action Action // create | replace | noop
+	// Prev is the target's record in the current state (zero if untracked).
+	Prev state.Resource
+	// ArmsOnce reports that this target arms its tool's once hook: it is
+	// untracked, or a previous once for it never completed.
+	ArmsOnce bool
 }
 
 // TemplateStep is one planned template render. Rendering itself happens
@@ -65,16 +53,17 @@ type LinkStep struct {
 // for a template; execution reports one when the rendered output turns
 // out identical to what is on disk.
 type TemplateStep struct {
-	Target string
-	Source string
-	Action Action // create | replace | update
+	Target   string
+	Source   string
+	Action   Action // create | replace | update
+	Prev     state.Resource
+	ArmsOnce bool
 }
 
 // PruneStep is one resource leaving ten's control this run.
 type PruneStep struct {
 	Target     string
-	Type       string // "symlink" | "template"
-	BackupPath string
+	Resource   state.Resource
 	Action     Action // remove | restore | skip
 	SkipReason string
 }
@@ -86,9 +75,7 @@ type ToolPlan struct {
 	Before    string
 	Links     []LinkStep
 	Templates []TemplateStep
-	// Once is non-empty only when the tool defines a once hook and this
-	// run newly manages at least one of the tool's targets (i.e. a
-	// desired target absent from Current.ManagedResources).
+	// Once is set only when at least one step ArmsOnce.
 	Once  string
 	After string
 }
@@ -110,7 +97,7 @@ type BuildParams struct {
 	Merged    config.Merged
 	Current   state.State
 	Env       pathresolve.Env
-	Inspector Inspector
+	Inspector inspect.Inspector
 }
 
 // Build computes the full plan for one apply run: dependency order via
@@ -160,22 +147,23 @@ func Build(p BuildParams) (Plan, error) {
 
 		newlyManaged := false
 		for _, d := range byTool[name] {
-			if res, tracked := p.Current.ManagedResources[d.Target]; !tracked || res.OncePending {
-				newlyManaged = true
-			}
+			prev, tracked := p.Current.ManagedResources[d.Target]
+			armsOnce := !tracked || prev.OncePending
+			newlyManaged = newlyManaged || armsOnce
 			switch d.Kind {
-			case "symlink":
+			case state.Symlink:
 				step, err := planLink(d, p.Inspector)
 				if err != nil {
 					return Plan{}, fmt.Errorf("tool %s: %w", name, err)
 				}
+				step.Prev, step.ArmsOnce = prev, armsOnce
 				tp.Links = append(tp.Links, step)
-			case "template":
-				alreadyManaged := p.Current.ManagedResources[d.Target].Type == "template"
-				step, err := planTemplate(d, alreadyManaged, p.Inspector)
+			case state.Template:
+				step, err := planTemplate(d, prev, p.Inspector)
 				if err != nil {
 					return Plan{}, fmt.Errorf("tool %s: %w", name, err)
 				}
+				step.Prev, step.ArmsOnce = prev, armsOnce
 				tp.Templates = append(tp.Templates, step)
 			}
 		}
@@ -191,7 +179,7 @@ func Build(p BuildParams) (Plan, error) {
 	return Plan{Prunes: prunes, Tools: tools}, nil
 }
 
-func planLink(d Target, ins Inspector) (LinkStep, error) {
+func planLink(d Target, ins inspect.Inspector) (LinkStep, error) {
 	entry, err := ins.Inspect(d.Target)
 	if err != nil {
 		return LinkStep{}, fmt.Errorf("inspect %s: %w", d.Target, err)
@@ -208,82 +196,49 @@ func planLink(d Target, ins Inspector) (LinkStep, error) {
 	return step, nil
 }
 
-func planTemplate(d Target, alreadyManaged bool, ins Inspector) (TemplateStep, error) {
+func planTemplate(d Target, prev state.Resource, ins inspect.Inspector) (TemplateStep, error) {
 	entry, err := ins.Inspect(d.Target)
 	if err != nil {
 		return TemplateStep{}, fmt.Errorf("inspect %s: %w", d.Target, err)
 	}
 	step := TemplateStep{Target: d.Target, Source: d.Source}
-	switch {
-	case !entry.Exists:
+	if !entry.Exists {
 		step.Action = ActionCreate
-	case !alreadyManaged:
-		// Whatever occupies the target is not ten's template output —
-		// back it up before writing, exactly like a link would.
-		step.Action = ActionReplace
-	default:
-		step.Action = ActionUpdate
+		return step, nil
+	}
+	// Anything but ten's own unmodified output is backed up before writing.
+	step.Action = ActionReplace
+	if prev.Type == state.Template {
+		reason, err := inspect.Disowned(ins, d.Target, entry, prev)
+		if err != nil {
+			return TemplateStep{}, err
+		}
+		if reason == "" {
+			step.Action = ActionUpdate
+		}
 	}
 	return step, nil
 }
 
-func planPrune(target string, res state.Resource, ins Inspector) (PruneStep, error) {
-	step := PruneStep{Target: target, Type: res.Type, BackupPath: res.BackupPath}
+func planPrune(target string, res state.Resource, ins inspect.Inspector) (PruneStep, error) {
+	step := PruneStep{Target: target, Resource: res}
 
 	entry, err := ins.Inspect(target)
 	if err != nil {
 		return PruneStep{}, fmt.Errorf("inspect %s: %w", target, err)
 	}
-	// Verify the target is still the resource ten recorded before
-	// planning its removal: a symlink by its destination, a template by
-	// the hash of the content ten last wrote (records from before
-	// content hashing carry no hash and are only checked to still be a
-	// regular file). A record of a type this build doesn't know is never
-	// removed. A missing target skips verification — there is nothing
-	// left to protect. This mirrors apply.Unlink's verifyOwned, so a
-	// dry-run predicts exactly what a real run does.
-	if entry.Exists && res.Type != "symlink" && res.Type != "template" {
-		step.Action = ActionSkip
-		step.SkipReason = fmt.Sprintf("unknown resource type %q in state", res.Type)
-		return step, nil
-	}
-	// Anything but a regular file is skipped before its content is read:
-	// ten only ever writes regular files, and reading a FIFO would block
-	// the plan forever.
-	if entry.Exists && res.Type == "template" && !entry.IsRegular {
-		step.Action = ActionSkip
-		step.SkipReason = "no longer a regular file written by ten"
-		return step, nil
-	}
-	if entry.Exists && res.Type == "symlink" {
-		switch {
-		case !entry.IsSymlink:
-			step.Action = ActionSkip
-			step.SkipReason = "no longer a symlink created by ten"
-			return step, nil
-		case !pathresolve.EqualPaths(entry.LinkDest, res.Source):
-			step.Action = ActionSkip
-			step.SkipReason = fmt.Sprintf("symlink now points at %s, not %s", entry.LinkDest, res.Source)
-			return step, nil
-		}
-	}
-	if entry.Exists && res.Type == "template" && res.ContentHash != "" {
-		content, err := ins.ReadFile(target)
+	if entry.Exists {
+		reason, err := inspect.Disowned(ins, target, entry, res)
 		if err != nil {
-			return PruneStep{}, fmt.Errorf("read %s: %w", target, err)
+			return PruneStep{}, err
 		}
-		if state.HashContent(content) != res.ContentHash {
+		if reason != "" {
 			step.Action = ActionSkip
-			step.SkipReason = "content changed since ten wrote it"
+			step.SkipReason = reason
 			return step, nil
 		}
 	}
-
 	if res.BackupPath != "" {
-		// Whether the recorded backup still exists is checked at
-		// execution time by Unlink, right before the target is removed
-		// (fail-fast with partial progress) — not here, so a single
-		// missing backup can't block the whole run from starting.
 		step.Action = ActionRestore
 		return step, nil
 	}

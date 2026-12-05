@@ -172,3 +172,25 @@ func TestSaveThenLoad_RoundTripsBootstrapFields(t *testing.T) {
 		t.Fatalf("Profile mismatch: got %q want %q", got.Profile, want.Profile)
 	}
 }
+
+func TestClone(t *testing.T) {
+	t.Run("given a state, changing the clone's resources leaves the original untouched", func(t *testing.T) {
+		orig := state.State{DotfilesRoot: "/dotfiles", Profile: "work", ManagedResources: map[string]state.Resource{"/a": {Tool: "git"}}}
+
+		clone := orig.Clone()
+		clone.ManagedResources["/b"] = state.Resource{Tool: "zsh"}
+		delete(clone.ManagedResources, "/a")
+
+		if _, ok := orig.ManagedResources["/a"]; !ok || len(orig.ManagedResources) != 1 {
+			t.Fatalf("original changed: %+v", orig.ManagedResources)
+		}
+		if clone.DotfilesRoot != "/dotfiles" || clone.Profile != "work" {
+			t.Fatalf("clone lost fields: %+v", clone)
+		}
+	})
+
+	t.Run("given no resources, the clone has a writable map", func(t *testing.T) {
+		clone := state.State{}.Clone()
+		clone.ManagedResources["/a"] = state.Resource{}
+	})
+}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rinsyan0518/ten/internal/apply"
+	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/state"
 )
@@ -13,11 +14,11 @@ import (
 func TestExecuteDestroy_RemovesInPlanOrderAndClearsState(t *testing.T) {
 	dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{
 		{Tool: "git", Steps: []plan.PruneStep{
-			{Target: "/home/taro/.gitconfig", Type: "symlink", Action: plan.ActionRemove},
-			{Target: "/home/taro/.gitignore", Type: "symlink", Action: plan.ActionRemove},
+			{Target: "/home/taro/.gitconfig", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
+			{Target: "/home/taro/.gitignore", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
 		}},
 		{Tool: "zsh", Steps: []plan.PruneStep{
-			{Target: "/home/taro/.zshrc", Type: "symlink", Action: plan.ActionRemove},
+			{Target: "/home/taro/.zshrc", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
 		}},
 	}}
 	current := state.State{ManagedResources: map[string]state.Resource{
@@ -46,8 +47,8 @@ func TestExecuteDestroy_RemovesInPlanOrderAndClearsState(t *testing.T) {
 
 func TestExecuteDestroy_StopsOnUnlinkFailureAndKeepsPartialResult(t *testing.T) {
 	dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{
-		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Type: "symlink", Action: plan.ActionRemove}}},
-		{Tool: "nvim", Steps: []plan.PruneStep{{Target: "/home/taro/.config/nvim", Type: "symlink", Action: plan.ActionRemove}}},
+		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove}}},
+		{Tool: "nvim", Steps: []plan.PruneStep{{Target: "/home/taro/.config/nvim", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove}}},
 	}}
 	current := state.State{ManagedResources: map[string]state.Resource{
 		"/home/taro/.gitconfig":   {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},
@@ -82,7 +83,7 @@ func TestExecuteDestroy_StopsOnUnlinkFailureAndKeepsPartialResult(t *testing.T) 
 
 func TestExecuteDestroy_SkipStepIsWarnedAndKeptInState(t *testing.T) {
 	dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{
-		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Type: "symlink", Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"}}},
+		{Tool: "git", Steps: []plan.PruneStep{{Target: "/home/taro/.gitconfig", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"}}},
 	}}
 	current := state.State{ManagedResources: map[string]state.Resource{
 		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},
@@ -116,7 +117,7 @@ func TestBuildDestroy_OrdersToolsAndTargetsAlphabetically(t *testing.T) {
 		"/home/taro/.gitignore": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitignore"},
 		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},
 	}}
-	ins := &fakeInspectorFS{entries: map[string]plan.Entry{
+	ins := &fakeInspectorFS{entries: map[string]inspect.Entry{
 		"/home/taro/.zshrc":     {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/zsh/.zshrc"},
 		"/home/taro/.gitignore": {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/.gitignore"},
 		"/home/taro/.gitconfig": {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/.gitconfig"},
@@ -145,7 +146,7 @@ func TestBuildDestroy_PredictsSkipForDisownedSymlink(t *testing.T) {
 		"/home/taro/.gitconfig": {Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig"},
 	}}
 	// The user replaced ten's symlink with a real file.
-	ins := &fakeInspectorFS{entries: map[string]plan.Entry{
+	ins := &fakeInspectorFS{entries: map[string]inspect.Entry{
 		"/home/taro/.gitconfig": {Exists: true},
 	}}
 
@@ -164,11 +165,11 @@ func TestBuildDestroy_PredictsSkipForDisownedSymlink(t *testing.T) {
 
 // fakeInspectorFS mirrors the plan package's test fake for use here.
 type fakeInspectorFS struct {
-	entries map[string]plan.Entry
+	entries map[string]inspect.Entry
 	files   map[string][]byte
 }
 
-func (f *fakeInspectorFS) Inspect(path string) (plan.Entry, error) {
+func (f *fakeInspectorFS) Inspect(path string) (inspect.Entry, error) {
 	return f.entries[path], nil
 }
 

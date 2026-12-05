@@ -10,26 +10,20 @@ import (
 // Sort computes a dependency-respecting execution order for the enabled
 // tools in merged, using each tool's DependsOn list.
 func Sort(merged config.Merged) ([]string, error) {
-	// Merged.Enabled carries an explicit entry for every defined tool,
-	// including disabled ones, so its key set is not the enabled set —
-	// filter on the value here rather than ranging the map directly.
 	var enabledTools []string
-	for name, enabled := range merged.Enabled {
-		if enabled {
+	for name, tool := range merged.Tools {
+		if tool.IsEnabled() {
 			enabledTools = append(enabledTools, name)
 		}
 	}
 
 	for _, name := range enabledTools {
-		tool, ok := merged.Tools[name]
-		if !ok {
-			return nil, fmt.Errorf("graph: enabled tool %q has no definition", name)
-		}
-		for _, dep := range tool.DependsOn {
-			if _, exists := merged.Tools[dep]; !exists {
+		for _, dep := range merged.Tools[name].DependsOn {
+			depTool, exists := merged.Tools[dep]
+			if !exists {
 				return nil, fmt.Errorf("graph: tool %q depends on %q, which is not defined", name, dep)
 			}
-			if !merged.Enabled[dep] {
+			if !depTool.IsEnabled() {
 				return nil, fmt.Errorf("graph: tool %q depends on %q, which is not enabled", name, dep)
 			}
 		}

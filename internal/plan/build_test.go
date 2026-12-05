@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rinsyan0518/ten/internal/config"
+	"github.com/rinsyan0518/ten/internal/inspect"
 	"github.com/rinsyan0518/ten/internal/pathresolve"
 	"github.com/rinsyan0518/ten/internal/plan"
 	"github.com/rinsyan0518/ten/internal/state"
@@ -15,11 +16,11 @@ import (
 // what Lstat would see, files maps a path to its regular-file content.
 // Paths absent from entries simply don't exist.
 type fakeInspector struct {
-	entries map[string]plan.Entry
+	entries map[string]inspect.Entry
 	files   map[string][]byte
 }
 
-func (f *fakeInspector) Inspect(path string) (plan.Entry, error) {
+func (f *fakeInspector) Inspect(path string) (inspect.Entry, error) {
 	return f.entries[path], nil
 }
 
@@ -46,9 +47,8 @@ func TestBuild_OrdersToolsByDependencyWithHooks(t *testing.T) {
 				Templates: map[string]string{"home:.gitconfig.local": "git/gitconfig.local.tmpl"},
 			},
 		},
-		Enabled: map[string]bool{"git": true, "git-work": true},
 	}
-	fx := &fakeInspector{entries: map[string]plan.Entry{}}
+	fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
 	p, err := plan.Build(plan.BuildParams{Merged: merged, Current: state.State{ManagedResources: map[string]state.Resource{}}, Env: testBuildEnv(), Inspector: fx})
 	if err != nil {
@@ -74,23 +74,22 @@ func TestBuild_LinkActions(t *testing.T) {
 	source := "/dotfiles/git/.gitconfig"
 	tests := []struct {
 		name  string
-		entry plan.Entry
+		entry inspect.Entry
 		want  plan.Action
 	}{
-		{name: "missing target is created", entry: plan.Entry{}, want: plan.ActionCreate},
-		{name: "correct symlink is a noop", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: source}, want: plan.ActionNoop},
-		{name: "symlink differing only in path spelling is a noop", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/../git/.gitconfig"}, want: plan.ActionNoop},
-		{name: "symlink elsewhere is replaced", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/elsewhere"}, want: plan.ActionReplace},
-		{name: "regular file is replaced", entry: plan.Entry{Exists: true}, want: plan.ActionReplace},
+		{name: "missing target is created", entry: inspect.Entry{}, want: plan.ActionCreate},
+		{name: "correct symlink is a noop", entry: inspect.Entry{Exists: true, IsSymlink: true, LinkDest: source}, want: plan.ActionNoop},
+		{name: "symlink differing only in path spelling is a noop", entry: inspect.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/../git/.gitconfig"}, want: plan.ActionNoop},
+		{name: "symlink elsewhere is replaced", entry: inspect.Entry{Exists: true, IsSymlink: true, LinkDest: "/elsewhere"}, want: plan.ActionReplace},
+		{name: "regular file is replaced", entry: inspect.Entry{Exists: true}, want: plan.ActionReplace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{"git": {Links: map[string]string{"home:.gitconfig": "git/.gitconfig"}}},
-				Enabled:      map[string]bool{"git": true},
 			}
-			fx := &fakeInspector{entries: map[string]plan.Entry{target: tt.entry}}
+			fx := &fakeInspector{entries: map[string]inspect.Entry{target: tt.entry}}
 
 			p, err := plan.Build(plan.BuildParams{Merged: merged, Current: state.State{ManagedResources: map[string]state.Resource{}}, Env: testBuildEnv(), Inspector: fx})
 			if err != nil {
@@ -113,9 +112,8 @@ func TestBuild_MissingLinkSourceIsNotAPlanError(t *testing.T) {
 	merged := config.Merged{
 		DotfilesRoot: "/dotfiles",
 		Tools:        map[string]config.Tool{"git": {Links: map[string]string{"home:.gitconfig": "git/.gitconfig"}}},
-		Enabled:      map[string]bool{"git": true},
 	}
-	fx := &fakeInspector{entries: map[string]plan.Entry{}}
+	fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
 	p, err := plan.Build(plan.BuildParams{Merged: merged, Current: state.State{ManagedResources: map[string]state.Resource{}}, Env: testBuildEnv(), Inspector: fx})
 	if err != nil {
@@ -127,35 +125,36 @@ func TestBuild_MissingLinkSourceIsNotAPlanError(t *testing.T) {
 }
 
 func TestBuild_TemplateActions(t *testing.T) {
-	// Rendering happens at execution time (a before hook may generate or
-	// update the source), so the plan decides only how the target will be
-	// treated: fresh create, replace-with-backup of a foreign file, or
-	// in-place update of ten's own previous output.
 	target := "/home/taro/.gitconfig.local"
+	written := []byte("rendered by ten\n")
+	managed := state.Resource{Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl", ContentHash: state.HashContent(written)}
+	regular := inspect.Entry{Exists: true, IsRegular: true}
 	tests := []struct {
 		name    string
-		entry   plan.Entry
-		managed bool // previously managed as a template per state
+		entry   inspect.Entry
+		content []byte
+		prev    *state.Resource
 		want    plan.Action
 	}{
-		{name: "missing target is created", entry: plan.Entry{}, want: plan.ActionCreate},
-		{name: "unmanaged existing file is replaced with backup", entry: plan.Entry{Exists: true}, want: plan.ActionReplace},
-		{name: "managed file is updated in place", entry: plan.Entry{Exists: true}, managed: true, want: plan.ActionUpdate},
-		{name: "managed target that is now a symlink is updated", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, managed: true, want: plan.ActionUpdate},
-		{name: "unmanaged symlink target is replaced with backup", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, want: plan.ActionReplace},
+		{name: "given no file at the target, it creates", entry: inspect.Entry{}, want: plan.ActionCreate},
+		{name: "given an unmanaged file, it replaces with a backup", entry: regular, content: written, want: plan.ActionReplace},
+		{name: "given ten's unmodified output, it updates in place", entry: regular, content: written, prev: &managed, want: plan.ActionUpdate},
+		{name: "given ten's output edited by the user, it replaces with a backup", entry: regular, content: []byte("hand edited\n"), prev: &managed, want: plan.ActionReplace},
+		{name: "given a pre-hashing record, it updates in place", entry: regular, content: []byte("anything\n"), prev: &state.Resource{Tool: "git", Type: "template"}, want: plan.ActionUpdate},
+		{name: "given a managed target that is now a symlink, it replaces with a backup", entry: inspect.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, prev: &managed, want: plan.ActionReplace},
+		{name: "given an unmanaged symlink, it replaces with a backup", entry: inspect.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, want: plan.ActionReplace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{"git": {Templates: map[string]string{"home:.gitconfig.local": "git/tmpl"}}},
-				Enabled:      map[string]bool{"git": true},
 			}
 			current := state.State{ManagedResources: map[string]state.Resource{}}
-			if tt.managed {
-				current.ManagedResources[target] = state.Resource{Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl"}
+			if tt.prev != nil {
+				current.ManagedResources[target] = *tt.prev
 			}
-			fx := &fakeInspector{entries: map[string]plan.Entry{target: tt.entry}}
+			fx := &fakeInspector{entries: map[string]inspect.Entry{target: tt.entry}, files: map[string][]byte{target: tt.content}}
 
 			p, err := plan.Build(plan.BuildParams{Merged: merged, Current: current, Env: testBuildEnv(), Inspector: fx})
 			if err != nil {
@@ -213,9 +212,8 @@ func TestBuild_OnceEligibility(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{"git": tt.tool},
-				Enabled:      map[string]bool{"git": true},
 			}
-			fx := &fakeInspector{entries: map[string]plan.Entry{}}
+			fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
 			p, err := plan.Build(plan.BuildParams{Merged: merged, Current: tt.current, Env: testBuildEnv(), Inspector: fx})
 			if err != nil {
@@ -237,7 +235,7 @@ func TestBuild_PruneActions(t *testing.T) {
 	tests := []struct {
 		name       string
 		res        state.Resource
-		entries    map[string]plan.Entry
+		entries    map[string]inspect.Entry
 		files      map[string][]byte
 		want       plan.Action
 		wantReason string
@@ -246,14 +244,14 @@ func TestBuild_PruneActions(t *testing.T) {
 		{
 			name:    "owned template with matching content hash is removed",
 			res:     state.Resource{Tool: "old", Type: "template", Source: source, ContentHash: state.HashContent([]byte("rendered"))},
-			entries: map[string]plan.Entry{target: {Exists: true, IsRegular: true}},
+			entries: map[string]inspect.Entry{target: {Exists: true, IsRegular: true}},
 			files:   map[string][]byte{target: []byte("rendered")},
 			want:    plan.ActionRemove,
 		},
 		{
 			name:       "template whose content changed since ten wrote it is skipped",
 			res:        state.Resource{Tool: "old", Type: "template", Source: source, ContentHash: state.HashContent([]byte("rendered"))},
-			entries:    map[string]plan.Entry{target: {Exists: true, IsRegular: true}},
+			entries:    map[string]inspect.Entry{target: {Exists: true, IsRegular: true}},
 			files:      map[string][]byte{target: []byte("edited by the user")},
 			want:       plan.ActionSkip,
 			wantReason: "content changed",
@@ -261,21 +259,21 @@ func TestBuild_PruneActions(t *testing.T) {
 		{
 			name:       "template target replaced by a symlink is skipped",
 			res:        state.Resource{Tool: "old", Type: "template", Source: source, ContentHash: state.HashContent([]byte("rendered"))},
-			entries:    map[string]plan.Entry{target: {Exists: true, IsSymlink: true, LinkDest: "/elsewhere"}},
+			entries:    map[string]inspect.Entry{target: {Exists: true, IsSymlink: true, LinkDest: "/elsewhere"}},
 			want:       plan.ActionSkip,
 			wantReason: "no longer a regular file",
 		},
 		{
 			name:    "legacy template record without a hash is removed unverified",
 			res:     state.Resource{Tool: "old", Type: "template", Source: source},
-			entries: map[string]plan.Entry{target: {Exists: true, IsRegular: true}},
+			entries: map[string]inspect.Entry{target: {Exists: true, IsRegular: true}},
 			files:   map[string][]byte{target: []byte("anything")},
 			want:    plan.ActionRemove,
 		},
 		{
 			name:       "legacy template record whose target is now a directory is skipped",
 			res:        state.Resource{Tool: "old", Type: "template", Source: source},
-			entries:    map[string]plan.Entry{target: {Exists: true}},
+			entries:    map[string]inspect.Entry{target: {Exists: true}},
 			want:       plan.ActionSkip,
 			wantReason: "no longer a regular file",
 		},
@@ -285,33 +283,33 @@ func TestBuild_PruneActions(t *testing.T) {
 			// files entry: the fake errors if ReadFile is reached.
 			name:       "hashed template record whose target is now a FIFO is skipped unread",
 			res:        state.Resource{Tool: "old", Type: "template", Source: source, ContentHash: state.HashContent([]byte("rendered"))},
-			entries:    map[string]plan.Entry{target: {Exists: true}},
+			entries:    map[string]inspect.Entry{target: {Exists: true}},
 			want:       plan.ActionSkip,
 			wantReason: "no longer a regular file",
 		},
 		{
 			name:       "record of an unknown resource type is skipped",
 			res:        state.Resource{Tool: "old", Type: "bogus", Source: source},
-			entries:    map[string]plan.Entry{target: {Exists: true}},
+			entries:    map[string]inspect.Entry{target: {Exists: true}},
 			want:       plan.ActionSkip,
 			wantReason: "unknown resource type",
 		},
 		{
 			name:    "owned symlink with no backup is removed",
 			res:     state.Resource{Tool: "old", Type: "symlink", Source: source},
-			entries: map[string]plan.Entry{target: {Exists: true, IsSymlink: true, LinkDest: source}},
+			entries: map[string]inspect.Entry{target: {Exists: true, IsSymlink: true, LinkDest: source}},
 			want:    plan.ActionRemove,
 		},
 		{
 			name:    "owned symlink differing only in path spelling is still owned",
 			res:     state.Resource{Tool: "old", Type: "symlink", Source: source},
-			entries: map[string]plan.Entry{target: {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/old/../old/x"}},
+			entries: map[string]inspect.Entry{target: {Exists: true, IsSymlink: true, LinkDest: "/dotfiles/old/../old/x"}},
 			want:    plan.ActionRemove,
 		},
 		{
 			name: "owned symlink with backup is restored",
 			res:  state.Resource{Tool: "old", Type: "symlink", Source: source, BackupPath: "/home/taro/.ten_backup/x"},
-			entries: map[string]plan.Entry{
+			entries: map[string]inspect.Entry{
 				target:                     {Exists: true, IsSymlink: true, LinkDest: source},
 				"/home/taro/.ten_backup/x": {Exists: true},
 			},
@@ -320,21 +318,21 @@ func TestBuild_PruneActions(t *testing.T) {
 		{
 			name:       "symlink replaced by a real file is skipped",
 			res:        state.Resource{Tool: "old", Type: "symlink", Source: source},
-			entries:    map[string]plan.Entry{target: {Exists: true}},
+			entries:    map[string]inspect.Entry{target: {Exists: true}},
 			want:       plan.ActionSkip,
 			wantReason: "no longer a symlink",
 		},
 		{
 			name:       "symlink now pointing elsewhere is skipped",
 			res:        state.Resource{Tool: "old", Type: "symlink", Source: source},
-			entries:    map[string]plan.Entry{target: {Exists: true, IsSymlink: true, LinkDest: "/elsewhere"}},
+			entries:    map[string]inspect.Entry{target: {Exists: true, IsSymlink: true, LinkDest: "/elsewhere"}},
 			want:       plan.ActionSkip,
 			wantReason: "points at",
 		},
 		{
 			name:    "missing target with no backup still removes the record",
 			res:     state.Resource{Tool: "old", Type: "symlink", Source: source},
-			entries: map[string]plan.Entry{},
+			entries: map[string]inspect.Entry{},
 			want:    plan.ActionRemove,
 		},
 		{
@@ -343,7 +341,7 @@ func TestBuild_PruneActions(t *testing.T) {
 			// missing backup can't block the whole run from starting.
 			name:    "recorded backup missing on disk still plans a restore",
 			res:     state.Resource{Tool: "old", Type: "symlink", Source: source, BackupPath: "/home/taro/.ten_backup/gone"},
-			entries: map[string]plan.Entry{target: {Exists: true, IsSymlink: true, LinkDest: source}},
+			entries: map[string]inspect.Entry{target: {Exists: true, IsSymlink: true, LinkDest: source}},
 			want:    plan.ActionRestore,
 		},
 	}
@@ -352,7 +350,6 @@ func TestBuild_PruneActions(t *testing.T) {
 			merged := config.Merged{
 				DotfilesRoot: "/dotfiles",
 				Tools:        map[string]config.Tool{},
-				Enabled:      map[string]bool{},
 			}
 			current := state.State{ManagedResources: map[string]state.Resource{target: tt.res}}
 			fx := &fakeInspector{entries: tt.entries, files: tt.files}
@@ -385,9 +382,8 @@ func TestBuild_OmitsToolsWithNothingToDo(t *testing.T) {
 	merged := config.Merged{
 		DotfilesRoot: "/dotfiles",
 		Tools:        map[string]config.Tool{"empty": {}},
-		Enabled:      map[string]bool{"empty": true},
 	}
-	fx := &fakeInspector{entries: map[string]plan.Entry{}}
+	fx := &fakeInspector{entries: map[string]inspect.Entry{}}
 
 	p, err := plan.Build(plan.BuildParams{Merged: merged, Current: state.State{ManagedResources: map[string]state.Resource{}}, Env: testBuildEnv(), Inspector: fx})
 	if err != nil {
@@ -396,4 +392,50 @@ func TestBuild_OmitsToolsWithNothingToDo(t *testing.T) {
 	if len(p.Tools) != 0 {
 		t.Fatalf("expected a tool with no hooks and no resources to be omitted, got %+v", p.Tools)
 	}
+}
+
+func TestBuild_PlansEachTargetFromItsStateRecord(t *testing.T) {
+	tracked := state.Resource{Tool: "git", Type: "symlink", Source: "/dotfiles/git/.gitconfig", BackupPath: "/b/1/.gitconfig"}
+	pending := state.Resource{Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl", OncePending: true}
+	stale := state.Resource{Tool: "old", Type: "symlink", Source: "/dotfiles/old", BackupPath: "/b/1/.old"}
+	current := state.State{ManagedResources: map[string]state.Resource{
+		"/home/taro/.gitconfig":       tracked,
+		"/home/taro/.gitconfig.local": pending,
+		"/home/taro/.old":             stale,
+	}}
+	merged := config.Merged{
+		DotfilesRoot: "/dotfiles",
+		Tools: map[string]config.Tool{"git": {
+			Links:     map[string]string{"home:.gitconfig": "git/.gitconfig", "home:.gitignore": "git/.gitignore"},
+			Templates: map[string]string{"home:.gitconfig.local": "git/tmpl"},
+			Once:      "echo setup",
+		}},
+	}
+
+	p, err := plan.Build(plan.BuildParams{Merged: merged, Current: current, Env: testBuildEnv(), Inspector: &fakeInspector{}})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	links, tmpls := p.Tools[0].Links, p.Tools[0].Templates
+
+	t.Run("given a tracked target, it keeps the recorded backup and does not re-arm once", func(t *testing.T) {
+		if links[0].Prev != tracked || links[0].ArmsOnce {
+			t.Fatalf("got %+v", links[0])
+		}
+	})
+	t.Run("given an untracked target, it arms once", func(t *testing.T) {
+		if links[1].Prev != (state.Resource{}) || !links[1].ArmsOnce {
+			t.Fatalf("got %+v", links[1])
+		}
+	})
+	t.Run("given a once-pending target, it keeps the record and re-arms once", func(t *testing.T) {
+		if tmpls[0].Prev != pending || !tmpls[0].ArmsOnce {
+			t.Fatalf("got %+v", tmpls[0])
+		}
+	})
+	t.Run("given a target no longer desired, it prunes using the recorded backup and source", func(t *testing.T) {
+		if len(p.Prunes) != 1 || p.Prunes[0].Resource != stale {
+			t.Fatalf("got %+v", p.Prunes)
+		}
+	})
 }

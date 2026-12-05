@@ -6,6 +6,7 @@ import (
 
 	"github.com/rinsyan0518/ten/internal/apply"
 	"github.com/rinsyan0518/ten/internal/plan"
+	"github.com/rinsyan0518/ten/internal/state"
 )
 
 func TestFormatApplyPlan_ShowsUpToDateForSkippedLink(t *testing.T) {
@@ -73,9 +74,9 @@ func TestFormatApplyPlan_CountsOnlyNonSkippedResourcesAsToCreate(t *testing.T) {
 func TestFormatPlan_RendersDryRunFromThePlanItself(t *testing.T) {
 	pl := plan.Plan{
 		Prunes: []plan.PruneStep{
-			{Target: "/home/taro/.config/old", Type: "symlink", Action: plan.ActionRemove},
-			{Target: "/home/taro/.vimrc", Type: "symlink", BackupPath: "/home/taro/.ten_backup/x/.vimrc", Action: plan.ActionRestore},
-			{Target: "/home/taro/.zshrc", Type: "symlink", Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"},
+			{Target: "/home/taro/.config/old", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
+			{Target: "/home/taro/.vimrc", Resource: state.Resource{Type: "symlink", BackupPath: "/home/taro/.ten_backup/x/.vimrc"}, Action: plan.ActionRestore},
+			{Target: "/home/taro/.zshrc", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionSkip, SkipReason: "no longer a symlink created by ten"},
 		},
 		Tools: []plan.ToolPlan{{
 			Tool:   "git",
@@ -127,9 +128,9 @@ func TestFormatDestroyDryRun_RendersFromThePlanItself(t *testing.T) {
 	dp := plan.DestroyPlan{Tools: []plan.DestroyToolPlan{{
 		Tool: "git",
 		Steps: []plan.PruneStep{
-			{Target: "/home/taro/.gitconfig", Type: "symlink", Action: plan.ActionRemove},
-			{Target: "/home/taro/.gitconfig.local", Type: "template", BackupPath: "/b/x", Action: plan.ActionRestore},
-			{Target: "/home/taro/.gitignore", Type: "symlink", Action: plan.ActionSkip, SkipReason: "symlink now points at /elsewhere, not /dotfiles/git/.gitignore"},
+			{Target: "/home/taro/.gitconfig", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionRemove},
+			{Target: "/home/taro/.gitconfig.local", Resource: state.Resource{Type: "template", BackupPath: "/b/x"}, Action: plan.ActionRestore},
+			{Target: "/home/taro/.gitignore", Resource: state.Resource{Type: "symlink"}, Action: plan.ActionSkip, SkipReason: "symlink now points at /elsewhere, not /dotfiles/git/.gitignore"},
 		},
 	}}}
 
