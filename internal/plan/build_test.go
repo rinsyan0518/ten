@@ -127,22 +127,24 @@ func TestBuild_MissingLinkSourceIsNotAPlanError(t *testing.T) {
 }
 
 func TestBuild_TemplateActions(t *testing.T) {
-	// Rendering happens at execution time (a before hook may generate or
-	// update the source), so the plan decides only how the target will be
-	// treated: fresh create, replace-with-backup of a foreign file, or
-	// in-place update of ten's own previous output.
 	target := "/home/taro/.gitconfig.local"
+	written := []byte("rendered by ten\n")
+	managed := state.Resource{Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl", ContentHash: state.HashContent(written)}
+	regular := plan.Entry{Exists: true, IsRegular: true}
 	tests := []struct {
 		name    string
 		entry   plan.Entry
-		managed bool // previously managed as a template per state
+		content []byte
+		prev    *state.Resource
 		want    plan.Action
 	}{
-		{name: "missing target is created", entry: plan.Entry{}, want: plan.ActionCreate},
-		{name: "unmanaged existing file is replaced with backup", entry: plan.Entry{Exists: true}, want: plan.ActionReplace},
-		{name: "managed file is updated in place", entry: plan.Entry{Exists: true}, managed: true, want: plan.ActionUpdate},
-		{name: "managed target that is now a symlink is updated", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, managed: true, want: plan.ActionUpdate},
-		{name: "unmanaged symlink target is replaced with backup", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, want: plan.ActionReplace},
+		{name: "given no file at the target, it creates", entry: plan.Entry{}, want: plan.ActionCreate},
+		{name: "given an unmanaged file, it replaces with a backup", entry: regular, content: written, want: plan.ActionReplace},
+		{name: "given ten's unmodified output, it updates in place", entry: regular, content: written, prev: &managed, want: plan.ActionUpdate},
+		{name: "given ten's output edited by the user, it replaces with a backup", entry: regular, content: []byte("hand edited\n"), prev: &managed, want: plan.ActionReplace},
+		{name: "given a pre-hashing record, it updates in place", entry: regular, content: []byte("anything\n"), prev: &state.Resource{Tool: "git", Type: "template"}, want: plan.ActionUpdate},
+		{name: "given a managed target that is now a symlink, it replaces with a backup", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, prev: &managed, want: plan.ActionReplace},
+		{name: "given an unmanaged symlink, it replaces with a backup", entry: plan.Entry{Exists: true, IsSymlink: true, LinkDest: "/dotfiles/git/x"}, want: plan.ActionReplace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -152,10 +154,10 @@ func TestBuild_TemplateActions(t *testing.T) {
 				Enabled:      map[string]bool{"git": true},
 			}
 			current := state.State{ManagedResources: map[string]state.Resource{}}
-			if tt.managed {
-				current.ManagedResources[target] = state.Resource{Tool: "git", Type: "template", Source: "/dotfiles/git/tmpl"}
+			if tt.prev != nil {
+				current.ManagedResources[target] = *tt.prev
 			}
-			fx := &fakeInspector{entries: map[string]plan.Entry{target: tt.entry}}
+			fx := &fakeInspector{entries: map[string]plan.Entry{target: tt.entry}, files: map[string][]byte{target: tt.content}}
 
 			p, err := plan.Build(plan.BuildParams{Merged: merged, Current: current, Env: testBuildEnv(), Inspector: fx})
 			if err != nil {

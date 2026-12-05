@@ -171,8 +171,7 @@ func Build(p BuildParams) (Plan, error) {
 				}
 				tp.Links = append(tp.Links, step)
 			case "template":
-				alreadyManaged := p.Current.ManagedResources[d.Target].Type == "template"
-				step, err := planTemplate(d, alreadyManaged, p.Inspector)
+				step, err := planTemplate(d, p.Current.ManagedResources[d.Target], p.Inspector)
 				if err != nil {
 					return Plan{}, fmt.Errorf("tool %s: %w", name, err)
 				}
@@ -208,21 +207,26 @@ func planLink(d Target, ins Inspector) (LinkStep, error) {
 	return step, nil
 }
 
-func planTemplate(d Target, alreadyManaged bool, ins Inspector) (TemplateStep, error) {
+func planTemplate(d Target, prev state.Resource, ins Inspector) (TemplateStep, error) {
 	entry, err := ins.Inspect(d.Target)
 	if err != nil {
 		return TemplateStep{}, fmt.Errorf("inspect %s: %w", d.Target, err)
 	}
 	step := TemplateStep{Target: d.Target, Source: d.Source}
-	switch {
-	case !entry.Exists:
+	if !entry.Exists {
 		step.Action = ActionCreate
-	case !alreadyManaged:
-		// Whatever occupies the target is not ten's template output —
-		// back it up before writing, exactly like a link would.
-		step.Action = ActionReplace
-	default:
-		step.Action = ActionUpdate
+		return step, nil
+	}
+	// Anything but ten's own unmodified output is backed up before writing.
+	step.Action = ActionReplace
+	if prev.Type == "template" {
+		reason, err := disowned(d.Target, prev, entry, ins)
+		if err != nil {
+			return TemplateStep{}, err
+		}
+		if reason == "" {
+			step.Action = ActionUpdate
+		}
 	}
 	return step, nil
 }
@@ -234,59 +238,53 @@ func planPrune(target string, res state.Resource, ins Inspector) (PruneStep, err
 	if err != nil {
 		return PruneStep{}, fmt.Errorf("inspect %s: %w", target, err)
 	}
-	// Verify the target is still the resource ten recorded before
-	// planning its removal: a symlink by its destination, a template by
-	// the hash of the content ten last wrote (records from before
-	// content hashing carry no hash and are only checked to still be a
-	// regular file). A record of a type this build doesn't know is never
-	// removed. A missing target skips verification — there is nothing
-	// left to protect. This mirrors apply.Unlink's verifyOwned, so a
-	// dry-run predicts exactly what a real run does.
-	if entry.Exists && res.Type != "symlink" && res.Type != "template" {
-		step.Action = ActionSkip
-		step.SkipReason = fmt.Sprintf("unknown resource type %q in state", res.Type)
-		return step, nil
-	}
-	// Anything but a regular file is skipped before its content is read:
-	// ten only ever writes regular files, and reading a FIFO would block
-	// the plan forever.
-	if entry.Exists && res.Type == "template" && !entry.IsRegular {
-		step.Action = ActionSkip
-		step.SkipReason = "no longer a regular file written by ten"
-		return step, nil
-	}
-	if entry.Exists && res.Type == "symlink" {
-		switch {
-		case !entry.IsSymlink:
-			step.Action = ActionSkip
-			step.SkipReason = "no longer a symlink created by ten"
-			return step, nil
-		case !pathresolve.EqualPaths(entry.LinkDest, res.Source):
-			step.Action = ActionSkip
-			step.SkipReason = fmt.Sprintf("symlink now points at %s, not %s", entry.LinkDest, res.Source)
-			return step, nil
-		}
-	}
-	if entry.Exists && res.Type == "template" && res.ContentHash != "" {
-		content, err := ins.ReadFile(target)
+	if entry.Exists {
+		reason, err := disowned(target, res, entry, ins)
 		if err != nil {
-			return PruneStep{}, fmt.Errorf("read %s: %w", target, err)
+			return PruneStep{}, err
 		}
-		if state.HashContent(content) != res.ContentHash {
+		if reason != "" {
 			step.Action = ActionSkip
-			step.SkipReason = "content changed since ten wrote it"
+			step.SkipReason = reason
 			return step, nil
 		}
 	}
-
 	if res.BackupPath != "" {
-		// Whether the recorded backup still exists is checked at
-		// execution time by Unlink, right before the target is removed
-		// (fail-fast with partial progress) — not here, so a single
-		// missing backup can't block the whole run from starting.
 		step.Action = ActionRestore
 		return step, nil
 	}
 	step.Action = ActionRemove
 	return step, nil
+}
+
+// disowned returns why the existing target is no longer the resource ten
+// recorded in res, or "" if it still is. It mirrors apply.Unlink's check.
+func disowned(target string, res state.Resource, entry Entry, ins Inspector) (string, error) {
+	switch res.Type {
+	case "symlink":
+		if !entry.IsSymlink {
+			return "no longer a symlink created by ten", nil
+		}
+		if !pathresolve.EqualPaths(entry.LinkDest, res.Source) {
+			return fmt.Sprintf("symlink now points at %s, not %s", entry.LinkDest, res.Source), nil
+		}
+	case "template":
+		// Checked before reading: reading a FIFO would block forever.
+		if !entry.IsRegular {
+			return "no longer a regular file written by ten", nil
+		}
+		if res.ContentHash == "" {
+			return "", nil
+		}
+		content, err := ins.ReadFile(target)
+		if err != nil {
+			return "", fmt.Errorf("read %s: %w", target, err)
+		}
+		if state.HashContent(content) != res.ContentHash {
+			return "content changed since ten wrote it", nil
+		}
+	default:
+		return fmt.Sprintf("unknown resource type %q in state", res.Type), nil
+	}
+	return "", nil
 }

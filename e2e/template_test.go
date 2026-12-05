@@ -95,6 +95,38 @@ templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
 	}
 }
 
+func TestApply_TemplateOutputEditedByTheUserIsBackedUpBeforeRerender(t *testing.T) {
+	sb := tencli.NewSandbox(t)
+	home := sb.Home()
+
+	// Given a rendered template whose output the user then edited
+	sb.Init(t, home, home+"/dotfiles")
+	sb.WriteFile(t, home+"/dotfiles/ten.toml", `
+[tools.git]
+templates = { "home:.gitconfig.local" = "git/gitconfig.local.tmpl" }
+`)
+	sb.WriteFile(t, home+"/dotfiles/git/gitconfig.local.tmpl", "rendered\n")
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("first apply failed (exit %d): %s", code, out)
+	}
+	sb.WriteFile(t, home+"/.gitconfig.local", "hand edited\n")
+
+	// When apply runs again
+	if out, code := sb.Run(t, home, "apply"); code != 0 {
+		t.Fatalf("second apply failed (exit %d): %s", code, out)
+	}
+
+	// Then the edit is kept as a backup and the output is re-rendered
+	findOut, _, _ := sb.Exec(t, "find "+home+"/.local/state/ten/backup -name .gitconfig.local")
+	backup := strings.TrimSpace(findOut)
+	if backup == "" || sb.ReadFile(t, backup) != "hand edited\n" {
+		t.Fatalf("expected the edited output to be backed up, find output: %q", findOut)
+	}
+	if got := sb.ReadFile(t, home+"/.gitconfig.local"); got != "rendered\n" {
+		t.Fatalf("unexpected content after re-render: %q", got)
+	}
+}
+
 func TestApply_RendersTemplateWithTenContext(t *testing.T) {
 	sb := tencli.NewSandbox(t)
 	home := sb.Home()
